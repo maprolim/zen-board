@@ -67,6 +67,7 @@ Missing:
 - Tab: rename the TV, show whether it is connected, wrong text after relinking, login-free endpoint for the local network only.
 - TV: token stored safely, robust reconnection, app icon, off-screen camera should stop playing.
 - **Installer add-on** (Samstream path) and TV discovery, including issuing the certificate.
+- Fill the TV width, smooth camera video, protocol version, removal cleanup, versioned releases, supported TVs (see wave 4).
 - Distribution: public repository, license, integration installable through HACS, documentation, non-affiliation notice,
   e-mail to the Open Home Foundation, review screenshots that show the author's HA.
 
@@ -74,7 +75,6 @@ Missing:
 - **Doorbell** (HA turns the TV on and shows the intercom) and actions for automations (`zenboard.show_camera`, switch dashboard).
 - Configurable remote keys (e.g. red opens cameras).
 - Several dashboards per TV, switched with the remote; details screen (`more-info`) on the TV.
-- Smooth camera: AVPlay with go2rtc's RTSP (expose Frigate's port 8554).
 - More card details: special `entities` rows, `visibility`, badges, tile `features`.
 - Samsung store.
 
@@ -105,24 +105,42 @@ their questions in their own conversation.
   Everything in the repository is in English, and CI fails on Portuguese left in docs or comments.
 
 ### Wave 4: v1 (in parallel, after K)
-| Session | Does | Folders |
-|---|---|---|
-| **G. Editor and tab** | ⋮ menu, live profile (integration event + view and TV updating by themselves), rename, connected status, LAN-only endpoint | `custom_components/`, `integration/` |
-| **I. Installer add-on** | HA OS add-on with the Samstream path: issue the certificate (Samsung login once in the browser), sign, install and update the app; API for the tab to list TVs | `addon/` |
-| **T. Robust TV** | Safe token, reconnection, icon, off-screen camera, connected signal for the tab | `core/`, `tv/` |
 
-After G and I: the tab gets "Install on TV" using the add-on's API.
+New must-haves added by the author (2026-12-13):
+- **Fill the TV width.** On the real TV the dashboard leaves about 1/6 of the screen empty on each side: the layout
+  copies the `sections` view's maximum column width. A per-TV profile option, "fill width", on by default, splits the
+  whole usable width (screen minus safe area) among the columns, and cards grow with it. The editor frame must use
+  the same calculation, so the preview stays what the TV shows.
+- **Camera video optimization** (moved up from nice-to-have). Today the TV plays the HA MJPEG stream at a few
+  frames per second. Goal: smooth video, for example AVPlay with go2rtc/Frigate streams (RTSP or HLS-TS), with the
+  MJPEG path as the fallback and the `max_live_video` limit from the profile.
+
+Must-haves found in the planning review:
+- **Protocol version.** The TV sends `protocol: 1` when pairing; `zenboard/profile` returns `protocol: 1`. On a
+  mismatch the TV shows "update needed" instead of breaking silently. Documented in `docs/link-protocol.md`.
+- **Removing the integration** deletes the TV users and tokens: test it.
+- **Versioned releases** on GitHub (integration zip for HACS and the unsigned `.wgt` for the add-on).
+- **Supported TVs** stated in the docs (only the Q80R, Tizen 5.0, is tested).
+
+| Session | Does | Owns |
+|---|---|---|
+| **G. Editor, tab and layout** | ⋮ menu, live profile (integration event + view and TV updating by themselves), rename, connected status, LAN-only endpoint, wrong text after relinking, **fill width** (profile option, editor frame and `core/src/layout.ts`), protocol version on the integration side, removal test | `custom_components/`, `integration/`, `core/src/layout.ts` |
+| **T. Robust TV** | Safe token, reconnection, protocol version on the TV side, connected signal for the tab, uses G's fill-width layout once merged | `tv/` (except video), `core/` (except layout and camera) |
+| **V. Camera video** | Smooth camera video on the TV, fallback to MJPEG, live-video limit, off-screen camera stops playing | camera code in `core/src/render.ts`, a new `tv/src/video.ts` |
+| **I. Installer add-on and releases** | HA OS add-on with the Samstream path: issue the certificate (Samsung login once in the browser), sign, install and update the app; API for the tab to list TVs; release workflow | `addon/`, `.github/workflows/release.yml` |
+
+Sessions touch only the files they own. A change needed in another session's files is described in the session's
+PR instead of being made. After G and I: the tab gets "Install on TV" using the add-on's API.
 
 ### Wave 5: distribute
 - **J.** Public repository, license, HACS, documentation, non-affiliation notice, e-mail to the OHF.
 
 ### Wave 6: nice-to-have
-Doorbell (after the network test), configurable keys, several dashboards, smooth camera, store.
+Doorbell (after the network test), configurable keys, several dashboards, store.
 
 ## 9. What depends on the author
 
-- **Now:** run the TV network test (network research session); decide the GitHub repository's name, visibility and
-  license (suggestion: `zen-board`, Apache-2.0, like Samstream); authorize merging the branches.
+- **Now:** finish the long TV network test (network research session); approve each wave 4 PR.
 - Fixed IP for the PC and the TV (DHCP reservation on the MikroTik).
 - Certificate passwords, always typed by the author in a terminal; login to the Samsung account.
 - Delete the TV spike's test token in HA.
