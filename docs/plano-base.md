@@ -1,4 +1,4 @@
-# HA Tizen (HAT): plano base
+# Zen Board: plano base
 
 Documento de referência do projeto. Toda sessão de trabalho começa lendo este arquivo.
 Decisões mudam aqui primeiro, depois no código.
@@ -14,37 +14,37 @@ TV de referência (do autor): Samsung QN55Q80R (2019), Tizen 5.0, Chromium 63. E
 
 | Nome | O que é |
 |---|---|
-| **HAT TV** | App web Tizen empacotado (`.wgt`). Código em TS moderno compilado com esbuild para `chrome63`. Usa as APIs da TV: `tvinputdevice` (todas as teclas do controle), `AVPlay` (vídeo por hardware), ciclo de vida (abrir com parâmetros), `systeminfo`. |
-| **HAT HA** | O que o usuário instala no HA. Por dentro, duas peças: |
-| ↳ integração (HACS) | Aba **HAT** no menu lateral (como Z2M/ESPHome). Lista e linka TVs, guarda o perfil de cada TV, cria o dashboard de cada TV, oferece ações e entidades para automações. Guarda dados no armazenamento do HA (entra no backup). |
-| ↳ add-on instalador | Instala e atualiza o HAT TV na TV pela rede. Fica instalado (parado) para atualizar ou reinstalar se o certificado expirar ou a TV for resetada. |
+| **Zen Board TV** | App web Tizen empacotado (`.wgt`). Código em TS moderno compilado com esbuild para `chrome63`. Usa as APIs da TV: `tvinputdevice` (todas as teclas do controle), `AVPlay` (vídeo por hardware), ciclo de vida (abrir com parâmetros), `systeminfo`. |
+| **Zen Board HA** | O que o usuário instala no HA. Por dentro, duas peças: |
+| ↳ integração (HACS) | Aba **Zen Board** no menu lateral (como Z2M/ESPHome). Lista e linka TVs, guarda o perfil de cada TV, cria o dashboard de cada TV, oferece ações e entidades para automações. Guarda dados no armazenamento do HA (entra no backup). |
+| ↳ add-on instalador | Instala e atualiza o Zen Board TV na TV pela rede. Fica instalado (parado) para atualizar ou reinstalar se o certificado expirar ou a TV for resetada. |
 | **núcleo** | Biblioteca compartilhada que desenha os cards. A mesma usada na TV, para o que aparece ser previsível. |
 
 Fora do foco: HA em Docker comum ou Core (sem add-ons). Para eles, instalação manual do app.
 
 ## 3. Regras de produto (definidas pelo autor)
 
-1. **Tudo pelo PC.** A TV só mostra um código; o link é feito na aba HAT.
+1. **Tudo pelo PC.** A TV só mostra um código; o link é feito na aba Zen Board.
 2. **Só desenha depois de linkar.** Ao linkar, a TV informa o que é (versão Tizen/Chromium, resolução real, memória, codecs). Isso é o **perfil da TV**.
-3. **O HAT sabe o quanto a TV aguenta.** Cada tipo de card declara o que precisa; o perfil diz o que a TV tem. Ex.: limite de vídeos simultâneos.
+3. **O Zen Board sabe o quanto a TV aguenta.** Cada tipo de card declara o que precisa; o perfil diz o que a TV tem. Ex.: limite de vídeos simultâneos.
 4. **Proporção, zoom e borda segura** por TV: detectados no link, o usuário pode sobrescrever.
-5. **Desenho visual com as ferramentas nativas do HA.** Cada TV ganha um dashboard real do HA (ex.: `hat-sala`), editado no editor nativo. O HAT acrescenta uma *view de TV* que mostra a moldura da tela daquela TV.
-   - Decidido: **editor nativo**. O seletor de cards do HA não pode ser filtrado, então incompatibilidade vira **aviso** (no card, na aba HAT) e a TV recusa o card. Sem bloqueio real.
+5. **Desenho visual com as ferramentas nativas do HA.** Cada TV ganha um dashboard real do HA (ex.: `zenboard-sala`), editado no editor nativo. O Zen Board acrescenta uma *view de TV* que mostra a moldura da tela daquela TV.
+   - Decidido: **editor nativo**. O seletor de cards do HA não pode ser filtrado, então incompatibilidade vira **aviso** (no card, na aba Zen Board) e a TV recusa o card. Sem bloqueio real.
 6. A campainha (HA liga a TV e mostra a câmera) é o **ponto máximo**, não o foco. Vem por último.
 
 ## 4. Fluxo do usuário (alvo)
 
-1. Instala o HAT HA e abre a aba HAT.
-2. A aba encontra as TVs Samsung na rede; ele escolhe uma; o add-on instala o HAT TV.
-3. O HAT TV abre com um código; ele digita o código no PC. TV linkada, perfil salvo.
+1. Instala o Zen Board HA e abre a aba Zen Board.
+2. A aba encontra as TVs Samsung na rede; ele escolhe uma; o add-on instala o Zen Board TV.
+3. O Zen Board TV abre com um código; ele digita o código no PC. TV linkada, perfil salvo.
 4. "Desenhar dashboard" abre o editor nativo no dashboard daquela TV, com a moldura da TV.
 5. A TV mostra o dashboard e atualiza ao vivo quando ele muda.
 
 ## 5. Níveis de entrega
 
 ### MVP (prova de que funciona, só na TV do autor)
-- HAT TV instalado à mão (Tizen Studio), conecta no HA, desenha um dashboard *sections* com `tile`, `entities`, `button`, `heading`, estado ao vivo, navegação pelo direcional.
-- Integração com aba HAT: link por código, perfil da TV salvo, cria e escolhe o dashboard da TV.
+- Zen Board TV instalado à mão (Tizen Studio), conecta no HA, desenha um dashboard *sections* com `tile`, `entities`, `button`, `heading`, estado ao vivo, navegação pelo direcional.
+- Integração com aba Zen Board: link por código, perfil da TV salvo, cria e escolhe o dashboard da TV.
 - Zoom e proporção aplicados a partir do perfil.
 
 ### v1 (must-have para distribuir)
@@ -70,9 +70,9 @@ Fora do foco: HA em Docker comum ou Core (sem add-ons). Para eles, instalação 
 | `AVPlay` com os streams do Frigate / go2rtc | Spike TV |
 | A TV liga pela rede (Wake-on-LAN / SmartThings) | Antes da campainha |
 | View personalizada no editor nativo: editar cards e arrastar e soltar funcionam? | Spike editor |
-| Validade do certificado de desenvolvedor Samsung; dá para assinar e instalar a partir de um add-on? | Pesquisa |
-| Loja Samsung para pessoa física no Brasil; uso da marca "Home Assistant" no nome | Pesquisa |
-| Ferramentas comunitárias de instalação em Tizen | Pesquisa |
+| Validade do certificado de desenvolvedor Samsung; dá para assinar e instalar a partir de um add-on? | **Pesquisada** (`docs/pesquisa-distribuicao.md`). Validade ~1 ano (não oficial). Assinar e instalar a partir de add-on é viável (Samstream faz), com um login Samsung único no navegador. **Falta testar**: o que acontece ao app quando o certificado expira; limite de DUIDs (relatos de 10 ou 50). Fechar no spike TV |
+| Loja Samsung para pessoa física no Brasil; uso da marca "Home Assistant" no nome | **Pesquisada.** Loja: conta "Individual" existe, mas vendedor público só publica nos EUA; Brasil exige contrato de Partner; risco com servidor local. Adiada. Marca: sem política de nomes publicada; evitar "Home Assistant"/logo no nome, nome escolhido: "Zen Board" (sem "Home Assistant" no nome) + aviso de não afiliação. **Falta**: e-mail à Open Home Foundation antes de publicar |
+| Ferramentas comunitárias de instalação em Tizen | **Pesquisada.** Todas exigem modo desenvolvedor + certificado Samsung. Samstream (HA, Apache-2.0) é o melhor modelo; decidir se reaproveita `aiosamstream` ou usa a CLI do Tizen no add-on (onda 3, sessão I) |
 
 ## 7. Como o trabalho é dividido
 
@@ -88,7 +88,7 @@ Esta sessão cuida só do planejamento base. Cada trabalho abaixo roda na sua pr
 
 ### Onda 2: MVP (depois da onda 1)
 - **D. Repositório**: `git init`, estrutura do monorepo (`tv/`, `core/`, `integration/`, `addon/`, `docs/`), build esbuild `chrome63`. Precisa do autor para decidir nome e visibilidade no GitHub.
-- **E. Núcleo + HAT TV MVP** (usa A).
+- **E. Núcleo + Zen Board TV MVP** (usa A).
 - **F. Integração MVP** (usa B): aba, link por código, perfil, dashboard por TV.
 E e F em paralelo, cada uma em seu worktree. Esforço: 1 a 2 semanas de noites.
 
