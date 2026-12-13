@@ -86,7 +86,9 @@ def test_effective_profile_and_overrides():
     eff = L.effective_profile(prof, {"zoom": 1.5, "safe_area": None, "aspect": "21:9"})
     assert eff["zoom"] == 1.5 and eff["resolution"] == [1920, 823] and eff["safe_area"] == 0.05
     assert L.clean_overrides({"aspect": "16:9", "zoom": None}) == {"aspect": "16:9", "zoom": None}
-    for bad in ({"aspect": "16x9"}, {"aspect": "0:9"}, {"zoom": 9}, {"other": 1}):
+    assert eff["fill_width"] is True  # on by default
+    assert L.effective_profile(prof, L.clean_overrides({"fill_width": False}))["fill_width"] is False
+    for bad in ({"aspect": "16x9"}, {"aspect": "0:9"}, {"zoom": 9}, {"other": 1}, {"fill_width": 0}):
         with pytest.raises(ValueError):
             L.clean_overrides(bad)
 
