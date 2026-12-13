@@ -34,6 +34,24 @@ Timing of the MSE start, for the record: signing the path 60 to 240 ms, WebSocke
 +15 to 50 ms, first frame after that (the decoder waits for a key frame). Lag is "newest received frame minus
 frame on screen"; glass-to-glass latency was not measured (DevTools screenshots do not work on this TV).
 
+### What limits the frame rate now: the cameras
+
+The TV shows every frame it receives (no dropped frames in any run). What go2rtc sends, counted on the PC
+(fragments per second over 8 s): Muro 1 main ~12 fps, Muro 1 sub ~10 fps, Jardim sub ~14 fps, Interfone sub ~6 fps.
+So the picture is as smooth as the camera's stream. The author found it "slightly better than before" on Muro 1 at
+~10 fps. To make it smoother, raise the **sub stream's frame rate in the camera** (its own web page, e.g. 15 to 20
+fps). Frigate's detection keeps its own `detect.fps`, so this costs little on the HA host.
+
+### Check inside the app (dev build, 2026-12-13)
+
+The branch running in Zen Board on the TV, with the author's dashboard:
+- Muro 1 (main 2560×1440) switched by itself to `Frigate_Frente_Muro_1_sub`: 1280×720, ~11 fps, snapshot hidden
+  under the video.
+- Interfone (`camera.interfone_fluent`, not from Frigate): MJPEG, as expected.
+- Sala (Frigate): MSE.
+- Scrolling the camera off screen removed the `<video>` (player freed); scrolling back started it again.
+- Not checked on the TV: the app going to the background (`visibilitychange`) and `max_live_video` above 1.
+
 ## How the card plays
 
 1. The camera entity must come from the Frigate integration: it has the `camera_name` and `client_id` attributes.
