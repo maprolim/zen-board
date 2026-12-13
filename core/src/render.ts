@@ -3,7 +3,7 @@ import { cardSize, columnCount, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
 import { defaultAction, domainOf, entityName, Hass, runAction, stateText } from "./hass";
 
-export const SUPPORTED = ["heading", "tile", "entities", "button"];
+export const SUPPORTED = ["heading", "tile", "entities", "button", "glance", "vertical-stack", "horizontal-stack", "grid"];
 
 interface Painted {
   el: HTMLElement;
@@ -45,7 +45,7 @@ const NEUTRAL = "#44739e"; // --state-icon-color
 function stateColor(hass: Hass, entityId: string, color?: string): string {
   const e = hass.states[entityId];
   const d = domainOf(entityId);
-  const stateful = defaultAction(entityId) !== "" || d === "binary_sensor" || d === "person";
+  const stateful = defaultAction(entityId) !== "" || ["binary_sensor", "person", "lock", "cover", "valve", "siren"].indexOf(d) >= 0;
   if (!e || !stateful || !isActive(e)) return stateful ? "#9e9e9e" : NAMED[color || ""] || color || NEUTRAL;
   if (color && color !== "state") return NAMED[color] || color;
   return ACTIVE[d] || "#ffc107";
@@ -151,6 +151,47 @@ function entities(c: any, hass: Hass): Painted {
   return { el, update: () => rows.forEach((f) => f()) };
 }
 
+function glance(c: any, hass: Hass): Painted {
+  const el = h("div", "zb-card zb-glance");
+  if (c.title) el.appendChild(h("div", "zb-card-title", c.title));
+  const grid = h("div", "zb-glance-grid");
+  const list = (c.entities || []).map((r: any) => (typeof r === "string" ? { entity: r } : r)).filter((r: any) => r.entity);
+  grid.style.gridTemplateColumns = `repeat(${c.columns || Math.min(list.length, 5) || 1}, minmax(0, 1fr))`;
+  el.appendChild(grid);
+  const items: Array<() => void> = [];
+  for (const r of list) {
+    const item = h("div", "zb-glance-item");
+    const name = h("div", "zb-state");
+    const icon = iconEl();
+    const state = h("div", "zb-name");
+    if (c.show_name !== false && r.show_name !== false) item.appendChild(name);
+    if (c.show_icon !== false && r.show_icon !== false) item.appendChild(icon.el);
+    if (c.show_state !== false && r.show_state !== false) item.appendChild(state);
+    grid.appendChild(item);
+    const action = r.tap_action || c.tap_action;
+    if (action?.action !== "none" && (defaultAction(r.entity) || action)) focusable(item, () => runAction(hass, r.entity, action));
+    items.push(() => {
+      name.textContent = entityName(hass, r.entity, r.name);
+      icon.set(iconFor(hass, r.entity, r.icon));
+      (icon.el as SVGElement).style.color = c.state_color === false ? NEUTRAL : stateColor(hass, r.entity);
+      state.textContent = stateText(hass, r.entity);
+    });
+  }
+  return { el, update: () => items.forEach((f) => f()) };
+}
+
+/** vertical-stack, horizontal-stack and the grid card: boxes around other cards (title outside the box). */
+function stack(c: any, hass: Hass): Painted {
+  const el = h("div", "zb-stack");
+  if (c.title) el.appendChild(h("div", "zb-card-title", c.title));
+  const box = h("div", "zb-box zb-box-" + c.type);
+  el.appendChild(box);
+  if (c.type === "grid") box.style.gridTemplateColumns = `repeat(${c.columns || 3}, minmax(0, 1fr))`; // shortcut: `square` is ignored (no aspect-ratio in Chromium 63)
+  const kids = (c.cards || []).map((k: any) => card(k, hass));
+  for (const k of kids) box.appendChild(k.el);
+  return { el, update: () => kids.forEach((k: Painted) => k.update()) };
+}
+
 function unsupported(c: any): Painted {
   return { el: h("div", "zb-card zb-unsupported", "Card não suportado: " + (c.type || "?")), update() {} };
 }
@@ -160,6 +201,8 @@ function card(c: any, hass: Hass): Painted {
   if (c.type === "button") return button(c, hass);
   if (c.type === "heading") return heading(c);
   if (c.type === "entities") return entities(c, hass);
+  if (c.type === "glance") return glance(c, hass);
+  if (c.type === "vertical-stack" || c.type === "horizontal-stack" || c.type === "grid") return stack(c, hass);
   return unsupported(c);
 }
 
@@ -167,11 +210,12 @@ function card(c: any, hass: Hass): Painted {
 export function viewEntities(view: any): string[] {
   const out: string[] = [];
   const add = (id: any) => typeof id === "string" && id.indexOf(".") > 0 && out.indexOf(id) < 0 && out.push(id);
-  for (const s of view.sections || [])
-    for (const c of s.cards || []) {
-      add(c.entity);
-      for (const r of c.entities || []) add(typeof r === "string" ? r : r.entity);
-    }
+  const walk = (c: any) => {
+    add(c.entity);
+    for (const r of c.entities || []) add(typeof r === "string" ? r : r.entity);
+    for (const k of c.cards || []) walk(k); // stacks and grids
+  };
+  for (const s of view.sections || []) for (const c of s.cards || []) walk(c);
   return out;
 }
 
@@ -240,5 +284,21 @@ export const CSS = `
 .zb-switch:after { content: ""; position: absolute; left: -2px; top: -3px; width: 20px; height: 20px; border-radius: 10px; background: #bbb; }
 .zb-switch.zb-on { background: #03a9f466; }
 .zb-switch.zb-on:after { left: 18px; background: #03a9f4; }
+.zb-glance { padding: 8px 12px 12px; }
+.zb-glance-grid { display: grid; }
+.zb-glance-item { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 8px; text-align: center; min-width: 0; }
+.zb-glance-item .zb-icon { margin: 6px 0; }
+.zb-glance-item > div { max-width: 100%; }
+.zb-stack { display: flex; flex-direction: column; }
+.zb-box { display: flex; flex-direction: column; flex: 1; }
+.zb-box > * + * { margin-top: 8px; }
+.zb-box-horizontal-stack { flex-direction: row; }
+.zb-box-horizontal-stack > * { flex: 1 1 0; min-width: 0; }
+.zb-box-horizontal-stack > * + * { margin: 0 0 0 8px; }
+.zb-box-grid { display: grid; grid-gap: 8px; }
+.zb-box-grid > * + * { margin: 0; }
+.zb-stack .zb-tile { min-height: 56px; }
+.zb-stack .zb-button { min-height: 112px; }
+.zb-glance-item[data-focus]:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
 .zb-unsupported { display: flex; align-items: center; justify-content: center; padding: 12px; color: #9b9b9b; border: 1px dashed #555; min-height: 56px; text-align: center; }
 `;

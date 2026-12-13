@@ -19,6 +19,8 @@ Código: `core/` (desenhista de cards) e `tv/` (app Tizen). Estado: **funciona n
 | Voltar | No dashboard: volta ao topo e ao primeiro card; já no topo, sai do app. Na tela do código: volta para trocar o endereço |
 | Borda e zoom | Mesmo cálculo da view do editor: tela = resolução ÷ zoom, com recuo da borda segura. Testado com o perfil (zoom 1, borda 5%) e com `zenboard: {zoom: 1.25, safe_area: 0.08}` na view (1536×864, 3 colunas) |
 | Ícones `mdi:` | Vêm do próprio HA (`/static/mdi/*.json`, como o frontend dele carrega). Os ícones padrão por domínio vêm no app (`@mdi/js`, só os usados) |
+| `glance`, `vertical-stack`, `horizontal-stack`, `grid` | Acrescentados depois do MVP, a pedido do autor. Testados com o dashboard real dele: 6 `glance` e uma pilha (com termostatos dentro, ainda não suportados) |
+| Segurança do OK | Fechadura, cover (portão, persiana), válvula, sirene e alarme **não agem por padrão**: no HA um toque neles só abre os detalhes. Só agem com `tap_action` escrita no card (e respeitam a `confirmation`). Teste: `core/test/actions.test.ts` |
 | Card fora da lista | Aparece como "Card não suportado: <tipo>" |
 | Instalação | Caminho Samstream (`spikes/tv/samstream_path.py sign-install`), certificado `zenboard`, senhas digitadas pelo usuário no terminal. Assina em 0,1 s, instala em 1,8 s |
 
@@ -36,7 +38,7 @@ token longo, que é pendência da integração), já que o CORS fechado dele nã
 cd tv
 npm install
 npm run build          # tsc (lib es2017) + esbuild chrome63 → tv/app/
-npm test               # regras de layout (node, sem dependências)
+npm test               # regras de layout e de ações (node, sem dependências)
 ```
 
 Instalar (do topo do repo; pare antes o `sdb` do Tizen Studio, porque o `sdbd` da TV aceita uma conexão só):
@@ -66,10 +68,9 @@ Lições do teste:
 
 ## O que ficou para depois
 
-- **Mais cards.** O dashboard real do autor usa quase só cards fora do MVP: `glance`, `horizontal-stack`/`vertical-stack`/`grid`,
-  `thermostat`, `history-graph`, `picture-elements` (a planta da casa), `custom:advanced-camera-card`, `custom:mini-graph-card`.
-  Fácil: `glance` e as pilhas (só caixas em volta de outros cards). Médio: `history-graph`, `thermostat`, `picture-elements`.
-  `custom:` não roda na TV (depende do frontend do HA): o caminho é um card de câmera nosso (sessão H, AVPlay/MJPEG).
+- **Mais cards** que o dashboard real do autor usa: `thermostat`, `history-graph`, `picture-elements` (a planta da casa),
+  `custom:advanced-camera-card` e `custom:mini-graph-card`. Cards `custom:` não rodam na TV (dependem do frontend do HA):
+  o caminho é ter os nossos equivalentes (câmera com AVPlay/MJPEG, gráfico simples). `square` do card `grid` é ignorado.
 - Linhas especiais do `entities` (`conditional`, botões, divisores), `visibility` dos cards (hoje o card some), badges da view,
   `features` do tile, `name` em objeto (`{type: device}` cai no `friendly_name`), ícones `hass:`/conjuntos personalizados.
 - `navigate`/`url`/`more-info` não fazem nada além do padrão: sem tela de detalhes na TV.

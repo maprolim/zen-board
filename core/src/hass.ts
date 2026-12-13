@@ -51,15 +51,16 @@ export function stateText(hass: Hass, entityId: string): string {
   return STATES[e.state] || e.state;
 }
 
-const TOGGLE = ["light", "switch", "fan", "input_boolean", "automation", "cover", "media_player", "humidifier", "siren", "group", "remote", "valve"];
+// OK with no tap_action toggles these. Locks, covers (garage gates), valves, sirens and alarms never act by
+// default: in HA a tap on them only opens "more info", so they need an explicit tap_action on the TV.
+const TOGGLE = ["light", "switch", "fan", "input_boolean", "automation", "media_player", "humidifier", "group", "remote"];
 
 /** What pressing OK on this entity does by default ("" = nothing). */
-export function defaultAction(entityId: string): "toggle" | "press" | "turn_on" | "lock" | "" {
+export function defaultAction(entityId: string): "toggle" | "press" | "turn_on" | "" {
   const d = domainOf(entityId);
   if (TOGGLE.indexOf(d) >= 0) return "toggle";
   if (d === "button" || d === "input_button") return "press";
   if (d === "scene" || d === "script") return "turn_on";
-  if (d === "lock") return "lock";
   return "";
 }
 
@@ -83,8 +84,8 @@ export function runAction(hass: Hass, entityId: string | undefined, action: any)
   const kind = a === "toggle" ? "toggle" : defaultAction(entityId);
   const d = domainOf(entityId);
   const target = { entity_id: entityId };
-  if (kind === "toggle") hass.callService("homeassistant", "toggle", {}, target);
+  if (kind === "toggle" && d === "lock") hass.callService("lock", hass.states[entityId]?.state === "locked" ? "unlock" : "lock", {}, target);
+  else if (kind === "toggle") hass.callService("homeassistant", "toggle", {}, target);
   else if (kind === "press") hass.callService(d, "press", {}, target);
   else if (kind === "turn_on") hass.callService(d, "turn_on", {}, target);
-  else if (kind === "lock") hass.callService("lock", hass.states[entityId]?.state === "locked" ? "unlock" : "lock", {}, target);
 }
