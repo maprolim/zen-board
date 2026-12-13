@@ -19,7 +19,7 @@ RECTS = [  # x, y, w, h, radius, color, in SVG order
 CENTER = (256, 205)  # middle of the mark
 SS = 4  # supersampling for smooth edges
 ROOT = Path(__file__).resolve().parents[2]
-BRAND = ROOT / "integration/custom_components/zenboard/brand"
+BRAND = ROOT / "custom_components/zenboard/brand"
 
 
 def draw(w, h, scale, badge_radius=None):
