@@ -1,0 +1,6 @@
+node_modules/
+app/
+*.wgt
+config.local.json
+shots/
+.sdbkey.pem

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HAT Spike</title>
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+<style>
+  html, body { margin: 0; background: #111; color: #eee; font: 20px/1.3 sans-serif; }
+  #av { position: absolute; right: 0; top: 0; width: 50%; height: 50%; }
+  #log { position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; white-space: pre-wrap; padding: 12px; box-sizing: border-box; }
+  #status { position: absolute; right: 0; top: 50%; width: 50%; padding: 12px; box-sizing: border-box; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<object id="av" type="application/avplayer"></object>
+<video id="v" muted autoplay style="position:absolute;right:0;top:0;width:50%;height:50%;background:#000"></video>
+<pre id="status">Vermelho: câmera via HA (HLS)  Verde: câmera via hls.js (ou stream do config)  Amarelo: parar  Azul: perfil de novo</pre>
+<script src="main.js"></script>
+</body>
+</html>
