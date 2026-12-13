@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { _reset, getToken, setToken } from "../src/token.ts";
 
+// The app reads `window` (Chromium 63 has no globalThis); in node they are the same object.
+(globalThis as any).window = globalThis;
 const ls: Record<string, string> = {};
 (globalThis as any).localStorage = {
   getItem: (k: string) => (k in ls ? ls[k] : null),
@@ -52,4 +54,9 @@ assert.equal(getToken(), "");
 failSave = true; // Key Manager broken: keep it plain rather than lose the link
 setToken("xyz");
 assert.equal(ls.zb_token, "xyz");
+// Chromium 63 (Tizen 5) has no globalThis: tsc does not catch it, so check the sources.
+import { readdirSync, readFileSync } from "node:fs";
+for (const dir of ["../src/", "../../core/src/"])
+  for (const f of readdirSync(new URL(dir, import.meta.url)).filter((n) => n.endsWith(".ts")))
+    assert.ok(!/\bglobalThis\b/.test(readFileSync(new URL(dir + f, import.meta.url), "utf8")), `globalThis in ${f}`);
 console.log("token ok");

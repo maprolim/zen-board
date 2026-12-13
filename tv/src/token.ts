@@ -5,7 +5,7 @@ const NAME = "zb_token";
 let cached: string | undefined;
 
 function km(): any {
-  const g = globalThis as any;
+  const g = window as any;
   return g.tizen && g.tizen.keymanager;
 }
 
