@@ -3,6 +3,7 @@
 Needs pytest-homeassistant-custom-component.
 """
 
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -39,7 +40,8 @@ async def _events(ws, msg_id, count):
     """Next `count` events of subscription `msg_id` (other messages are skipped)."""
     out = []
     while len(out) < count:
-        msg = await ws.receive_json()
+        async with asyncio.timeout(5):
+            msg = await ws.receive_json()
         if msg["id"] == msg_id and msg["type"] == "event":
             out.append(msg["event"])
     return out
@@ -90,8 +92,9 @@ async def test_live_profile_rename_and_connected(hass, hass_client_no_auth, hass
     assert (await _events(tv, 1, 1))[0]["connected"] is True
     assert (await _events(admin, 1, 1))[0]["connected"] is True
     await admin.send_json({"id": 2, "type": "zenboard/tvs"})
-    while (msg := await admin.receive_json())["id"] != 2:
-        pass
+    async with asyncio.timeout(5):
+        while (msg := await admin.receive_json())["id"] != 2:
+            pass
     assert msg["result"][0]["connected"] is True
 
     await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "name": "Den",
