@@ -1,0 +1,7 @@
+<svg viewBox="0 0 512 423" width="512" height="423" xmlns="http://www.w3.org/2000/svg">
+  <!-- Zen Board app icon: three dashboard tiles, one lit. Samsung TV size (512x423). -->
+  <rect width="512" height="423" fill="#12343B"/>
+  <rect x="136" y="91" width="110" height="240" rx="24" fill="#E6F2EF"/>
+  <rect x="266" y="91" width="110" height="110" rx="24" fill="#E6F2EF"/>
+  <rect x="266" y="221" width="110" height="110" rx="24" fill="#FAC775"/>
+</svg>

@@ -16,6 +16,7 @@ await build({
   nodePaths: ["node_modules"], // for core/
 });
 cpSync("config.xml", "app/config.xml");
+cpSync("icon.png", "app/icon.png");
 const html = readFileSync("index.html", "utf8");
 writeFileSync("app/index.html", dev ? html.replace('<script src="main.js"></script>', '<script src="dev.js"></script>') : html);
 if (dev) cpSync("dev.js", "app/dev.js");
