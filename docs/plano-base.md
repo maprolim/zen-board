@@ -61,16 +61,19 @@ Fora do foco: HA em Docker comum ou Core (sem add-ons). Para eles, instalação 
 - Vários dashboards por TV, troca pelo controle.
 - Espelho ao vivo enquanto edita, com destaque na TV.
 - Loja Samsung.
+- Câmera fluida: AVPlay tocando o RTSP do go2rtc (expor a porta 8554 do add-on Frigate). Hoje o caminho sem porta é o MJPEG do HA (`camera_proxy_stream`), que funciona mas com poucos quadros por segundo. Ver `docs/spike-tv.md`.
 
 ## 6. Pendências a verificar
 
 | Pendência | Onde se resolve |
 |---|---|
-| Resolução lógica que o app recebe (1920×1080 numa TV 4K?) e o que dá para ler do aparelho | Spike TV |
-| `AVPlay` com os streams do Frigate / go2rtc | Spike TV |
-| A TV liga pela rede (Wake-on-LAN / SmartThings) | Antes da campainha |
-| View personalizada no editor nativo: editar cards e arrastar e soltar funcionam? | Spike editor |
-| Validade do certificado de desenvolvedor Samsung; dá para assinar e instalar a partir de um add-on? | **Pesquisada** (`docs/pesquisa-distribuicao.md`). Validade ~1 ano (não oficial). Assinar e instalar a partir de add-on é viável (Samstream faz), com um login Samsung único no navegador. **Falta testar**: o que acontece ao app quando o certificado expira; limite de DUIDs (relatos de 10 ou 50). Fechar no spike TV |
+| ~~Resolução lógica~~: 1920×1080, dpr 1 no painel 4K; `productinfo` falha, usar `systeminfo` (ver `docs/spike-tv.md`) | Feito |
+| Vídeo: AVPlay toca HLS-TS e **recusa o HLS fMP4 do HA**; hls.js não tocou; **MJPEG do HA funciona** (poucos fps). Fluido exige go2rtc com porta exposta | Feito (fluido no nice-to-have) |
+| Instalar pelo caminho Samstream: **funciona** com o mesmo `.p12` do Tizen Studio (assina em 0,14 s, instala em ~3 s). Falta emitir o certificado pelo fluxo dele | Feito (emissão no add-on) |
+| Teclas enviadas pelo HA (`remote.send_command`) não chegam ao app | Antes das teclas configuráveis |
+| A TV liga pela rede? Pelo HA (`media_player.turn_on`, Wi-Fi) **não ligou** | Antes da campainha |
+| View personalizada no editor nativo: editar cards e arrastar e soltar funcionam? | **Verificada** (`docs/spike-editor.md`). A view `custom:zenboard-tv-view` embrulha a `sections` nativa: adicionar, editar, arrastar (dentro e entre seções) e apagar funcionam; cards ficam dentro da borda segura; avisos ao vivo (faixa + contorno) funcionam. **Falta**: menus ⋮ do card ficam fora do lugar por causa da escala (consertar na sessão G); rodar a integração Python (aba, perfil por WS, criar dashboard pela aba) |
+| Certificado: **1 ano**, distribuidor preso ao DUID da TV (medido). Ainda: dá para assinar e instalar a partir de um add-on? | **Pesquisada** (`docs/pesquisa-distribuicao.md`). Validade ~1 ano (não oficial). Assinar e instalar a partir de add-on é viável (Samstream faz), com um login Samsung único no navegador. **Falta testar**: o que acontece ao app quando o certificado expira; limite de DUIDs (relatos de 10 ou 50). Fechar no spike TV |
 | Loja Samsung para pessoa física no Brasil; uso da marca "Home Assistant" no nome | **Pesquisada.** Loja: conta "Individual" existe, mas vendedor público só publica nos EUA; Brasil exige contrato de Partner; risco com servidor local. Adiada. Marca: sem política de nomes publicada; evitar "Home Assistant"/logo no nome, nome escolhido: "Zen Board" (sem "Home Assistant" no nome) + aviso de não afiliação. **Falta**: e-mail à Open Home Foundation antes de publicar |
 | Ferramentas comunitárias de instalação em Tizen | **Pesquisada.** Todas exigem modo desenvolvedor + certificado Samsung. Samstream (HA, Apache-2.0) é o melhor modelo; decidir se reaproveita `aiosamstream` ou usa a CLI do Tizen no add-on (onda 3, sessão I) |
 
@@ -83,7 +86,7 @@ Esta sessão cuida só do planejamento base. Cada trabalho abaixo roda na sua pr
 | Sessão | Faz | Depende do autor? | Esforço |
 |---|---|---|---|
 | **A. Spike TV** | Tizen Studio, certificado, "Olá" na TV pela rede; mede o perfil real; testa teclas, WebSocket do HA e AVPlay com uma câmera do Frigate. Pasta `spikes/tv/`. | **Sim**: ir à TV uma vez (modo desenvolvedor com o IP do PC), login na conta Samsung, olhar a tela. | 2 a 4 h do autor |
-| **B. Spike editor** | HA de teste local (Docker), view personalizada com moldura de TV, verificar o que o editor nativo permite (editar card, arrastar, avisos). Pasta `spikes/editor/`. | Não, se houver Docker no PC. Nada no HA de produção. | 1 a 2 dias |
+| **B. Spike editor** | View personalizada com moldura de TV, verificar o que o editor nativo permite (editar card, arrastar, avisos). Pasta `spikes/editor/`. **Feito** (`docs/spike-editor.md`): testado no HA de produção com autorização do autor (o PC não aguenta Docker). | Fez o teste de arraste com mouse | 1 dia |
 | **C. Pesquisa** | Certificado, loja, marca, ferramentas de instalação, assinatura pelo add-on. Escreve `docs/pesquisa-distribuicao.md`. | Não | 2 a 3 h |
 
 ### Onda 2: MVP (depois da onda 1)

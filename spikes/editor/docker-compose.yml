@@ -1,0 +1,15 @@
+# HA de teste do spike. Nada aqui fala com o HA de produção.
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: zenboard-spike-ha
+    ports:
+      - "8123:8123"
+    volumes:
+      - ha-config:/config
+      - ./configuration.yaml:/config/configuration.yaml:ro
+      - ./zenboard:/config/custom_components/zenboard:ro
+    environment:
+      - TZ=America/Sao_Paulo
+volumes:
+  ha-config:
