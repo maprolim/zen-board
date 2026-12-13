@@ -21,8 +21,29 @@ Código: `core/` (desenhista de cards) e `tv/` (app Tizen). Estado: **funciona n
 | Ícones `mdi:` | Vêm do próprio HA (`/static/mdi/*.json`, como o frontend dele carrega). Os ícones padrão por domínio vêm no app (`@mdi/js`, só os usados) |
 | `glance`, `vertical-stack`, `horizontal-stack`, `grid` | Acrescentados depois do MVP, a pedido do autor. Testados com o dashboard real dele: 6 `glance` e uma pilha (com termostatos dentro, ainda não suportados) |
 | Segurança do OK | Fechadura, cover (portão, persiana), válvula, sirene e alarme **não agem por padrão**: no HA um toque neles só abre os detalhes. Só agem com `tap_action` escrita no card (e respeitam a `confirmation`). Teste: `core/test/actions.test.ts` |
+| `thermostat`, `history-graph`, `picture-elements`, câmera, mini-graph | Acrescentados para o dashboard real do autor (ver "Cards da onda 3" abaixo) |
 | Card fora da lista | Aparece como "Card não suportado: <tipo>" |
 | Instalação | Caminho Samstream (`spikes/tv/samstream_path.py sign-install`), certificado `zenboard`, senhas digitadas pelo usuário no terminal. Assina em 0,1 s, instala em 1,8 s |
+
+## Cards da onda 3
+
+O desenhista (`core/src/render.ts`) desenha mais estes cards. Cards `custom:` não rodam na TV (dependem do frontend do HA):
+quando o tipo é reconhecido, a TV troca pelo nosso desenho. A lista vai no perfil (`SUPPORTED`), então o aviso do editor não marca esses tipos.
+
+| No dashboard | Na TV |
+|---|---|
+| `thermostat` | Nome, modo, temperatura grande (atual, com `show_current_as_primary`, ou alvo) e botões − e +, que chamam `climate.set_temperature` no passo da entidade. Com a feature `climate-hvac-modes`, uma linha de modos (OK troca o modo). Fan, swing e features `custom:` não aparecem. Faixa baixa/alta não é ajustável |
+| `history-graph` | Entidades numéricas viram linhas num gráfico só (com legenda e mínimo/máximo); as outras viram faixas de estado no tempo, como no HA |
+| `picture-elements` | A imagem (`dark_mode_image`, porque a TV é escura) com `state-icon`, `state-label` e `icon` posicionados por `style` (`left`, `top`, `transform`, `color`…). OK liga/desliga os ícones com ação; o item focado mostra nome e estado num rodapé. Outros tipos de elemento (`service-button`, `image`, `conditional`) são pulados |
+| `custom:advanced-camera-card` (e o nome antigo `custom:frigate-card`) | Uma câmera por vez, com os nomes das câmeras em botões embaixo; OK troca. Vídeo é o MJPEG do HA (`/api/camera_proxy_stream/<câmera>?token=<access_token>`). No máximo `max_live_video` câmeras ao vivo na tela (perfil; hoje 1): a câmera escolhida por último fica ao vivo, as outras mostram uma foto a cada 10 s. Queda do vídeo: tenta de novo em 3 s com token novo. Do resto da configuração do card (`live`, `view`, menus, gravações do Frigate), nada é usado |
+| `custom:mini-graph-card` | Ícone, nome, valor ao vivo e o gráfico (linha, ou barras com `show.graph: bar`) da **primeira** entidade, em `hours_to_show × points_per_hour` pontos (média ponderada no tempo) |
+
+Histórico: `history/history_during_period` pelo WebSocket, `minimal_response` e sem atributos, só das entidades do card na tela.
+A TV pede de novo quando um estado da tela muda e o último pedido é mais velho que um ponto do gráfico (mínimo 1 min). Sem timers.
+
+Segurança: os ícones da planta usam a mesma regra (`canAct` em `core/src/hass.ts`, teste em `core/test/actions.test.ts`):
+a cortina sem `tap_action` não recebe foco; o portão com `tap_action: toggle` e `confirmation` pergunta antes. Elementos `icon` (as câmeras da planta)
+só agem com `tap_action` escrita.
 
 ## CORS: não é problema
 
@@ -38,7 +59,7 @@ token longo, que é pendência da integração), já que o CORS fechado dele nã
 cd tv
 npm install
 npm run build          # tsc (lib es2017) + esbuild chrome63 → tv/app/
-npm test               # regras de layout e de ações (node, sem dependências)
+npm test               # regras de layout, de ações e dos gráficos (node, sem dependências)
 ```
 
 Instalar (do topo do repo; pare antes o `sdb` do Tizen Studio, porque o `sdbd` da TV aceita uma conexão só):
@@ -68,9 +89,8 @@ Lições do teste:
 
 ## O que ficou para depois
 
-- **Mais cards** que o dashboard real do autor usa: `thermostat`, `history-graph`, `picture-elements` (a planta da casa),
-  `custom:advanced-camera-card` e `custom:mini-graph-card`. Cards `custom:` não rodam na TV (dependem do frontend do HA):
-  o caminho é ter os nossos equivalentes (câmera com AVPlay/MJPEG, gráfico simples). `square` do card `grid` é ignorado.
+- `square` do card `grid` é ignorado. Ícone de câmera na planta não abre a câmera (no HA abre os detalhes).
+- Câmera fora da tela continua tocando (o MJPEG só para quando outra câmera assume ou o dashboard é redesenhado).
 - Linhas especiais do `entities` (`conditional`, botões, divisores), `visibility` dos cards (hoje o card some), badges da view,
   `features` do tile, `name` em objeto (`{type: device}` cai no `friendly_name`), ícones `hass:`/conjuntos personalizados.
 - `navigate`/`url`/`more-info` não fazem nada além do padrão: sem tela de detalhes na TV.
