@@ -1,5 +1,5 @@
-// Uso: node cdp.mjs <porta>  (depois de `sdb forward tcp:<porta> tcp:<porta>`)
-// Lê window.__report do app e salva um print em shots/.
+// Usage: node cdp.mjs <port>  (after `sdb forward tcp:<port> tcp:<port>`)
+// Reads the app's window.__report and saves a screenshot in shots/.
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const port = process.argv[2];
@@ -15,7 +15,7 @@ const send = (method, params = {}, ms = 20000) =>
   new Promise((ok) => {
     pending.set(++id, ok);
     ws.send(JSON.stringify({ id, method, params }));
-    setTimeout(() => ok({ error: `timeout ${ms} ms em ${method}` }), ms);
+    setTimeout(() => ok({ error: `timeout ${ms} ms in ${method}` }), ms);
   });
 await new Promise((ok) => (ws.onopen = ok));
 
@@ -31,6 +31,6 @@ const shot = await send("Page.captureScreenshot", { format: "png" }, 30000);
 if (shot.result?.data) {
   const f = `shots/tv-${Date.now()}.png`;
   writeFileSync(f, Buffer.from(shot.result.data, "base64"));
-  console.log("print:", f);
-} else console.log("print falhou:", JSON.stringify(shot.error ?? shot));
+  console.log("screenshot:", f);
+} else console.log("screenshot failed:", JSON.stringify(shot.error ?? shot));
 ws.close();

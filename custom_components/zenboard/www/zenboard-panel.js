@@ -1,0 +1,198 @@
+// Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
+import { checkView } from "./zenboard-check.js";
+import { setLanguage, t } from "./zenboard-i18n.js";
+
+const ERRORS = {
+  bad_code: "Wrong or expired code. Check the code on the TV.",
+  locked: "Too many wrong codes in a row. Wait 1 minute and try again.",
+};
+const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
+// TV names come from an unauthenticated request: always escape them.
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const dashPath = (tv) => `zenboard-${tv.id.replace(/_/g, "-")}`;
+
+const newDashboard = (tv) => ({
+  views: [{
+    title: tv.name, path: "tv", type: "custom:zenboard-tv-view", zenboard: { tv: tv.id },
+    sections: [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
+  }],
+});
+
+class ZenboardPanel extends HTMLElement {
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    setLanguage(hass.language);
+    if (first) this._load();
+  }
+
+  _ws(msg) { return this._hass.callWS(msg); }
+
+  async _load(note = "") {
+    let tvs = [];
+    try {
+      tvs = await this._ws({ type: "zenboard/tvs" });
+    } catch (e) {
+      note = t("Could not read the TVs: {error}", { error: e.message });
+    }
+    this._render(tvs, note);
+    for (const tv of tvs) this._warnings(tv);
+  }
+
+  _render(tvs, note) {
+    this.innerHTML = `
+      <style>
+        .zb { padding: 16px 24px; max-width: 960px; color: var(--primary-text-color);
+              font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+        .card { background: var(--card-background-color); border-radius: 12px; padding: 16px; margin: 12px 0;
+                box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0,0,0,.2)); }
+        .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+        label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; color: var(--secondary-text-color); }
+        input, select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color);
+                        background: var(--primary-background-color); color: var(--primary-text-color); }
+        input.code { font-size: 22px; letter-spacing: 4px; width: 9em; text-transform: uppercase; }
+        button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; cursor: pointer;
+                 background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        button.ghost { background: transparent; color: var(--primary-color); border: 1px solid var(--primary-color); }
+        button.danger { background: var(--error-color, #c00); }
+        .muted { color: var(--secondary-text-color); font-size: 13px; }
+        .note { padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); }
+        .note:empty { display: none; }
+        .warn { color: var(--warning-color, #b70); font-size: 13px; white-space: pre-line; }
+        h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 18px; margin: 0 0 4px; }
+      </style>
+      <div class="zb">
+        <h1>Zen Board</h1>
+        <div class="note" id="note">${esc(note)}</div>
+        <div class="card">
+          <h2>${t("Link a TV")}</h2>
+          <p class="muted">${t("Open Zen Board on the TV: it shows a code. Type the code here.")}</p>
+          <form class="row" id="link">
+            <label>${t("TV code")}<input class="code" name="code" required autocomplete="off" maxlength="8"></label>
+            <label>${t("Name (optional)")}<input name="name" maxlength="40" placeholder="${t("e.g. Living room")}"></label>
+            <button>${t("Link")}</button>
+          </form>
+        </div>
+        ${tvs.length ? "" : `<p class="muted">${t("No TV linked yet.")}</p>`}
+        ${tvs.map((tv) => this._tvCard(tv)).join("")}
+      </div>`;
+    this.querySelector("#link").onsubmit = (ev) => this._link(ev);
+    for (const tv of tvs) {
+      const el = this.querySelector(`[data-tv="${tv.id}"]`);
+      el.querySelector("form").onsubmit = (ev) => this._saveOverrides(ev, tv);
+      el.querySelector(".create")?.addEventListener("click", () => this._createDashboard(tv));
+      el.querySelector(".unlink").onclick = () => this._unlink(tv);
+    }
+  }
+
+  _tvCard(tv) {
+    const p = tv.profile, e = tv.effective, o = tv.overrides;
+    const facts = [p.model, p.tizen && `Tizen ${p.tizen}`, p.chromium && `Chromium ${p.chromium}`,
+      p.resolution && `${p.resolution[0]}×${p.resolution[1]}`, p.memory_mb && `${p.memory_mb} MB`]
+      .filter(Boolean).join(" · ") || t("the TV gave no details");
+    return `
+      <div class="card" data-tv="${esc(tv.id)}">
+        <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span></h2>
+        <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
+        <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
+        <form class="row" style="margin:12px 0">
+          <label>${t("Aspect ratio")}<select name="aspect">${ASPECTS.map((a) =>
+            `<option value="${a}" ${(o.aspect || "") === a ? "selected" : ""}>${a || t("the TV's")}</option>`).join("")}
+          </select></label>
+          <label>Zoom<input name="zoom" type="number" step="0.05" min="0.5" max="4" value="${o.zoom ?? ""}"
+            placeholder="${p.zoom ?? 1} (TV)" style="width:7em"></label>
+          <label>${t("Safe border (%)")}<input name="safe" type="number" step="0.5" min="0" max="20"
+            value="${o.safe_area != null ? o.safe_area * 100 : ""}"
+            placeholder="${Math.round((p.safe_area ?? 0.05) * 100)} (TV)" style="width:7em"></label>
+          <button class="ghost">${t("Save profile")}</button>
+        </form>
+        <div class="row">
+          ${tv.dashboard
+            ? `<a href="/${esc(tv.dashboard)}/tv?edit=1"><button type="button">${t("Design dashboard")}</button></a>
+               <span class="muted">/${esc(tv.dashboard)}</span>`
+            : `<button type="button" class="create">${t("Create dashboard {path}", { path: esc(dashPath(tv)) })}</button>`}
+          <span style="flex:1"></span>
+          <button type="button" class="danger unlink">${t("Unlink")}</button>
+        </div>
+        <div class="warn"></div>
+      </div>`;
+  }
+
+  async _link(ev) {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const msg = { type: "zenboard/link", code: f.get("code") };
+    if (f.get("name").trim()) msg.name = f.get("name").trim();
+    try {
+      const tv = await this._ws(msg);
+      this._load(t('TV "{name}" linked. Now create its dashboard.', { name: tv.name }));
+    } catch (e) {
+      this.querySelector("#note").textContent = ERRORS[e.code] ? t(ERRORS[e.code]) : t("Error: {error}", { error: e.message });
+    }
+  }
+
+  async _saveOverrides(ev, tv) {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const num = (v, k = 1) => (v === "" ? null : Number(v) / k);
+    try {
+      await this._ws({ type: "zenboard/update", tv: tv.id, overrides: {
+        aspect: f.get("aspect") || null, zoom: num(f.get("zoom")), safe_area: num(f.get("safe"), 100),
+      } });
+      this._load(t('Profile of "{name}" saved. Reload the dashboard to see the new frame.', { name: tv.name }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
+  }
+
+  async _createDashboard(tv) {
+    const url_path = dashPath(tv);
+    try {
+      const existing = (await this._ws({ type: "lovelace/dashboards/list" })).find((d) => d.url_path === url_path);
+      if (existing) {
+        if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
+      } else {
+        // The TV's own user is not admin, so the dashboard cannot be admin-only.
+        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}`,
+          icon: "mdi:television", show_in_sidebar: true, require_admin: false, mode: "storage" });
+        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
+      }
+      await this._ws({ type: "zenboard/update", tv: tv.id, dashboard: url_path });
+      this._load(t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Could not create the dashboard: {error}", { error: e.message });
+    }
+  }
+
+  async _unlink(tv) {
+    if (!confirm(t('Unlink "{name}"? The TV loses access to Home Assistant right away.', { name: tv.name }))) return;
+    const dropDash = tv.dashboard && confirm(t("Delete the dashboard /{path} too? (Cancel keeps the dashboard.)", { path: tv.dashboard }));
+    try {
+      await this._ws({ type: "zenboard/unlink", tv: tv.id });
+      if (dropDash) {
+        const d = (await this._ws({ type: "lovelace/dashboards/list" })).find((x) => x.url_path === tv.dashboard);
+        if (d) await this._ws({ type: "lovelace/dashboards/delete", dashboard_id: d.id });
+      }
+      this._load(dropDash ? t('"{name}" unlinked and its dashboard deleted.', { name: tv.name }) : t('"{name}" unlinked.', { name: tv.name }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
+  }
+
+  async _warnings(tv) {
+    if (!tv.dashboard) return;
+    const box = this.querySelector(`[data-tv="${tv.id}"] .warn`);
+    try {
+      const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
+      const warns = cfg.views.flatMap((v) => (v.type === "custom:zenboard-tv-view" ? checkView(v, tv.effective) : []));
+      box.textContent = warns.length
+        ? t("⚠ {count} card(s) do not show on the TV:", { count: warns.length }) + "\n" +
+          warns.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })).join("\n")
+        : "";
+    } catch {
+      box.textContent = t("Dashboard has no configuration yet.");
+    }
+  }
+}
+
+customElements.define("zenboard-panel", ZenboardPanel);

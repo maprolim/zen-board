@@ -1,0 +1,16 @@
+{
+  // Type check only (esbuild builds). lib es2017: catches APIs Chromium 63 lacks (e.g. Object.fromEntries).
+  "compilerOptions": {
+    "target": "es2017",
+    "lib": ["es2017", "dom"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    // core/ has no node_modules of its own: it uses the TV app's.
+    "paths": { "@mdi/js": ["./node_modules/@mdi/js"], "home-assistant-js-websocket": ["./node_modules/home-assistant-js-websocket"] }
+  },
+  "include": ["src", "../core/src"]
+}

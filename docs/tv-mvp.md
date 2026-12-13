@@ -1,0 +1,110 @@
+# Zen Board TV: MVP (session E of wave 2)
+
+Date: 2026-12-13. TV: QN55Q80R (Tizen 5.0, Chromium 63). HA 2026.12.2 with the integration from branch `claude/integracao-mvp-fcec18`.
+Code: `core/` (card renderer) and `tv/` (Tizen app). State: **works on a real TV**, end to end.
+
+## What worked on the TV
+
+| Item | Result |
+|---|---|
+| Finding HA | Scanning the TV's `/24` network on port 8123 found `192.168.68.250` by itself, in under 15 s. One HA: goes straight on; several: a list; none: a field to type the address |
+| Link by code | The TV shows the code (`BB3-DDE`), the user types it in the Zen Board tab, the TV gets the token and keeps it in `localStorage`. No token in the code and no password on the TV |
+| Profile sent when linking | model `QN55Q80RAGXZD`, Tizen 5.0, firmware, Chromium 63, 1920×1080, 1913 MB, h264/hevc/vp9 codecs, supported cards |
+| Dashboard | Reads `zenboard/profile` → `lovelace/config` of the TV's dashboard. Uses the first `custom:zenboard-tv-view` view or, if there is none, the first one with `sections` |
+| Layout | Same as HA's: 4 sections on a 1920 TV with a 5% border, a `column_span: 2` section with 24 columns, tile 6 columns × 1 row, `grid_options`, old `layout_options`, old section `title` becomes a heading |
+| Live | The TV subscribes **only to the entities on screen** (`subscribe_entities` with `entity_ids`; the TV has ~200 MB free). Saving the dashboard in HA redraws the TV by itself (`lovelace_updated`), also when the user changed the whole layout |
+| On/off | OK on the living room table light tile turned the light on (yellow icon, "On"); OK again turned it off |
+| Confirmation | Actions with `confirmation` (e.g. "Garage gate: are you sure?") open a Yes/No dialog on the TV. Focus starts on **No**, and Back answers "No" |
+| D-pad | Arrows find the nearest item in that direction, staying in the same column when possible. Focus is a white outline, and the focused item always stays inside the safe border (the screen scrolls). With no item in that direction, ↑/↓ scroll (sensor-only dashboards) |
+| Back | On the dashboard: back to the top and the first card; already at the top, it leaves the app. On the code screen: goes back to change the address |
+| Border and zoom | Same math as the editor view: screen = resolution ÷ zoom, inset by the safe border. Tested with the profile (zoom 1, border 5%) and with `zenboard: {zoom: 1.25, safe_area: 0.08}` on the view (1536×864, 3 columns) |
+| `mdi:` icons | Come from HA itself (`/static/mdi/*.json`, as its frontend loads them). The default icons per domain ship with the app (`@mdi/js`, only the used ones) |
+| `glance`, `vertical-stack`, `horizontal-stack`, `grid` | Added after the MVP, at the author's request. Tested with their real dashboard: 6 `glance` and a stack (with thermostats inside, not supported yet) |
+| OK safety | Lock, cover (gate, blind), valve, siren and alarm **do not act by default**: in HA a tap on them only opens the details. They only act with a `tap_action` written in the card (and they respect `confirmation`). Test: `core/test/actions.test.ts` |
+| `thermostat`, `history-graph`, `picture-elements`, camera, mini-graph | Added for the author's real dashboard (see "Wave 3 cards" below) |
+| Card not on the list | Shows as "Card not supported: <type>" |
+| Install | Samstream path (`spikes/tv/samstream_path.py sign-install`), `zenboard` certificate, passwords typed by the user in the terminal. Signs in 0.1 s, installs in 1.8 s |
+
+## Wave 3 cards
+
+The renderer (`core/src/render.ts`) draws these cards too. `custom:` cards do not run on the TV (they depend on HA's frontend):
+when the type is recognized, the TV swaps it for our own drawing. The list goes in the profile (`SUPPORTED`), so the editor warning does not flag these types.
+
+| On the dashboard | On the TV |
+|---|---|
+| `thermostat` | Name, mode, big temperature (current, with `show_current_as_primary`, or target) and − and + buttons, which call `climate.set_temperature` with the entity's step. With the `climate-hvac-modes` feature, a row of modes (OK switches the mode). Fan, swing and `custom:` features do not show. The low/high range is not adjustable |
+| `history-graph` | Numeric entities become lines in a single chart (with legend and min/max); the others become state bands over time, as in HA |
+| `picture-elements` | The image (`dark_mode_image`, because the TV is dark) with `state-icon`, `state-label` and `icon` placed by `style` (`left`, `top`, `transform`, `color`…). OK toggles the icons that have an action; the focused item shows name and state in a footer. Other element types (`service-button`, `image`, `conditional`) are skipped |
+| `custom:advanced-camera-card` (and the old name `custom:frigate-card`) | One camera at a time, with the camera names as buttons below; OK switches. Video is HA's MJPEG (`/api/camera_proxy_stream/<camera>?token=<access_token>`). At most `max_live_video` live cameras on screen (profile; 1 today): the last chosen camera stays live, the others show a snapshot every 10 s. If the video drops: retries in 3 s with a fresh token. Nothing else from the card's configuration (`live`, `view`, menus, Frigate recordings) is used |
+| `custom:mini-graph-card` | Icon, name, live value and the chart (line, or bars with `show.graph: bar`) of the **first** entity, in `hours_to_show × points_per_hour` points (time-weighted average) |
+
+Test on the TV with the real dashboard: no "Card not supported"; camera Wall 1 live (1280 px), switching to the
+intercom with the buttons with a single open stream; the centers of the floor plan icons measured on screen match the configured
+`left`/`top`; OK on the living room table light icon turned the light on and off (confirmed in HA); the D-pad walks the floor plan and scrolls to the
+second one; thermostats, mini-graph (60 bars, 1 h) and history (line + 3 bands) live. App JS memory: ~10 MB.
+Names given as objects (`{type: entity}`) and `enum` states (moon phase) show raw, as in the rest of the MVP.
+
+History: `history/history_during_period` over the WebSocket, `minimal_response` and no attributes, only for the card's entities on screen.
+The TV asks again when a state on screen changes and the last request is older than one chart point (minimum 1 min). No timers.
+
+Safety: the floor plan icons use the same rule (`canAct` in `core/src/hass.ts`, test in `core/test/actions.test.ts`):
+the curtain with no `tap_action` gets no focus; the gate with `tap_action: toggle` and `confirmation` asks first. `icon` elements (the floor plan's cameras)
+only act with a written `tap_action`.
+
+## CORS: not a problem
+
+The plan's biggest risk did not happen. The Tizen app runs from `file://` with `<access origin="*">`, and the TV's Chromium **does not apply CORS** to it:
+the `fetch` of `/static/mdi/iconMetadata.json`, which **has no** `Access-Control-Allow-Origin`, returned `200` (`type: cors`).
+The `/api/zenboard/pair*` routes work either way, because they already send `Access-Control-Allow-Origin: *`.
+**Nothing to change in the integration** because of CORS. One effect: the TV could even use `/auth/token` (refresh token instead of the
+long-lived token, an open item of the integration), since its closed CORS does not apply to the app.
+
+## How to use
+
+```
+cd tv
+npm install
+npm run build          # tsc (lib es2017) + esbuild chrome63 → tv/app/
+npm test               # layout, action and chart rules (node, no dependencies)
+```
+
+Install (from the repo root; stop Tizen Studio's `sdb` first, because the TV's `sdbd` takes a single connection):
+
+```
+uv run --python 3.12 --with cryptography python spikes/tv/samstream_path.py sign-install <tv-ip> tv/app
+```
+
+### Development without reinstalling (`tv/dev.mjs`)
+
+1. Install the development build once (`node build.mjs --dev`). Its `index.html` runs the code stored in `localStorage` (`zb_dev`), or the installed `main.js`.
+2. `sdb connect <ip>`, `sdb shell 0 debug ZenBoardTV.ZenBoard` (shows the port) and `sdb forward tcp:<port> tcp:<port>`.
+3. `node dev.mjs <port> push` builds and runs on the TV in ~10 s; `eval "<js>"` reads the state; `key 40 40 13` presses keys (37–40 arrows, 13 OK, 10009 Back).
+
+Lessons from the test:
+- The TV's DevTools takes **one client at a time**: a forgotten `dev.mjs` blocks the next ones.
+- `Input.dispatchKeyEvent` does not respond on the TV. So `dev.mjs` schedules synthetic `keydown`s inside the app and reads the result afterwards.
+- An evaluation that waits for the Back handling can hang. Hence the rule: no command waits for the TV, and each call gives up after 8 s.
+
+## Tizen 5 / Chromium 63 findings
+
+- **CSS read back comes with a decimal comma** (`zoom: 1,25`, `122,88px`, `pt-BR` locale). The applied value is right; only the reading comes out like that. Do not read numbers from `style`: the app keeps the border in a `data-pad`.
+- With CSS `zoom`, `getBoundingClientRect` comes without the scale, but it is consistent across elements, so proximity navigation works.
+- `fetch` has no timeout nor `AbortController` in Chromium 63: the link uses `XMLHttpRequest` with `timeout`.
+- `tsc` with the `es2017` lib caught an icon that does not exist in `@mdi/js`. It only checks the ES lib: newer DOM APIs are not caught.
+- `tizen.systeminfo` (BUILD, WIFI_NETWORK, memory) works without extra privileges. The user agent has no `Chrome/`: the version comes from a Tizen → Chromium table.
+
+## Left for later
+
+- The `grid` card's `square` is ignored. A camera icon on the floor plan does not open the camera (in HA it opens the details).
+- An off-screen camera keeps playing (the MJPEG only stops when another camera takes over or the dashboard is redrawn).
+- Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears), view badges,
+  tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
+- `navigate`/`url`/`more-info` do nothing beyond the default: no details screen on the TV.
+- **Zoom or border changed in the tab** only arrive when some dashboard is saved or the TV reconnects: the integration does not announce profile changes.
+  Proposal for the integration: a `zenboard_profile_updated` event (or a `zenboard/subscribe_profile` WS).
+- The TV does not learn the name the user gave when linking: it sends `"TV <model>"`, and the tab asks for the name.
+- Token in `localStorage` as plain text (v1: store it safely). Unlinking already works: HA refuses the token, and the TV asks for a code again.
+- App icon on the TV (today Tizen's default).
+- `homeassistant.local` (mDNS) was not tested: the scan found it by IP.
+- The scan only covers the TV's `/24` network.
+- Visual test done by the user looking at the TV; screenshots through DevTools still do not work.

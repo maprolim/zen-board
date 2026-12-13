@@ -12,12 +12,12 @@ export function checkView(viewConfig, profile) {
     (sec.cards || []).forEach((card, c) => {
       const type = card.type || "";
       if (type.startsWith("custom:") || !profile.cards.includes(type)) {
-        out.push({ section: s, card: c, reason: `a TV não desenha o card "${type}"` });
+        out.push({ section: s, card: c, reason: `the TV does not draw the "${type}" card` });
       } else if (isLiveVideo(card) && ++live > profile.max_live_video) {
         out.push({
           section: s,
           card: c,
-          reason: `vídeo ao vivo além do limite da TV (${profile.max_live_video})`,
+          reason: `live video beyond the TV's limit (${profile.max_live_video})`,
         });
       }
     });

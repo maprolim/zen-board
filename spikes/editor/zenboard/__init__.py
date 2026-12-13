@@ -15,8 +15,8 @@ STATIC = "/zenboard_static"
 
 # Fake profile: the real one comes from the TV when it is linked.
 PROFILES = {
-    "sala": {
-        "name": "Sala (QN55Q80R, fictícia)",
+    "living_room": {
+        "name": "Living room (QN55Q80R, fake)",
         "resolution": [1920, 1080],
         "zoom": 1.0,
         "safe_area": 0.05,
@@ -50,12 +50,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "zenboard/profile", vol.Optional("tv", default="sala"): str}
+    {vol.Required("type"): "zenboard/profile", vol.Optional("tv", default="living_room"): str}
 )
 @callback
 def ws_profile(hass: HomeAssistant, connection, msg) -> None:
     profile = PROFILES.get(msg["tv"])
     if profile is None:
-        connection.send_error(msg["id"], "not_found", f"TV {msg['tv']} desconhecida")
+        connection.send_error(msg["id"], "not_found", f"unknown TV {msg['tv']}")
         return
     connection.send_result(msg["id"], profile)
