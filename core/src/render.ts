@@ -432,7 +432,8 @@ function pictureElements(c: any, hass: Hass): Painted {
   img.src = haImage(hass, c.dark_mode_image || c.image || ""); // the TV is always dark
   el.appendChild(img);
   const caption = h("div", "zb-pe-caption");
-  const parts: Array<() => void> = [];
+  let label: (() => string) | undefined; // of the focused element, re-read on each state change
+  const parts: Array<() => void> = [() => label && (caption.textContent = label())];
   for (const e of c.elements || []) {
     const id: string | undefined = e.entity;
     let box: HTMLElement;
@@ -461,9 +462,9 @@ function pictureElements(c: any, hass: Hass): Painted {
     // icon elements open "more info" in HA: on the TV they only act with a tap_action written.
     if (e.type === "icon" ? action && canAct(id, action) : canAct(id, action)) {
       focusable(box, () => runAction(hass, id, action));
-      const label = () => (e.title || (id ? entityName(hass, id) : "")) + (id && e.type !== "icon" ? " · " + stateText(hass, id) : "");
-      box.addEventListener("focus", () => ((caption.textContent = label()), (caption.style.display = "block")));
-      box.addEventListener("blur", () => (caption.style.display = "none"));
+      const text = () => (e.title || (id ? entityName(hass, id) : "")) + (id && e.type !== "icon" ? " · " + stateText(hass, id) : "");
+      box.addEventListener("focus", () => ((label = text), (caption.textContent = text()), (caption.style.display = "block")));
+      box.addEventListener("blur", () => ((label = undefined), (caption.style.display = "none")));
     }
     el.appendChild(box);
     parts.push(paint);
