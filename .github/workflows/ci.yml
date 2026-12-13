@@ -57,9 +57,11 @@ jobs:
   hacs:
     name: Validação do HACS
     runs-on: ubuntu-latest
+    # The HACS action only validates public repositories; turns on by itself when the repo goes public (onda 5).
+    if: ${{ !github.event.repository.private }}
     steps:
       - uses: hacs/action@main
         with:
           category: integration
-          # brands: needs a PR to home-assistant/brands (onda 5). description/topics: set when the repo goes public.
-          ignore: brands description topics
+          # brands: needs a PR to home-assistant/brands (onda 5).
+          ignore: brands

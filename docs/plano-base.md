@@ -42,14 +42,15 @@ Fora do foco: HA em Docker comum ou Core (sem add-ons). Para eles, instalação 
 
 ## 5. Estado atual (2026-12-13)
 
-**O MVP funciona na TV de verdade, de ponta a ponta**, e foi além do escopo. O código ainda está em três branches,
-não mesclados em `main`:
+**O MVP funciona na TV de verdade, de ponta a ponta**, e foi além do escopo. Os três branches da onda 2
+(`claude/integracao-mvp-fcec18`, `claude/tv-mvp-4f4224` e `claude/xenodochial-northcutt-20477d`) foram juntados
+num monorepo com CI na onda 3 ([PR #1](https://github.com/maprolim/zen-board/pull/1)):
 
-| Branch | O que tem | Relatório |
+| Pasta | O que tem | Relatório |
 |---|---|---|
-| `claude/integracao-mvp-fcec18` | `integration/`: aba Zen Board, link por código, um usuário do HA por TV (sem admin, só rede local), perfil com sobrescritas (proporção, zoom, borda), dashboard `zenboard-<id>`, WS `zenboard/profile`, desfazer o link | `docs/protocolo-link.md` |
-| `claude/tv-mvp-4f4224` | `core/` (desenhista de cards) e `tv/` (app Tizen): acha o HA na rede, link por código, layout igual ao da `sections`, ao vivo, direcional, segurança do OK | `docs/tv-mvp.md` |
-| `claude/xenodochial-northcutt-20477d` | O anterior mais os cards `thermostat`, `history-graph`, `picture-elements`, câmera (MJPEG) e `mini-graph` | `docs/tv-mvp.md` |
+| `custom_components/zenboard/` | Integração: aba Zen Board, link por código, um usuário do HA por TV (sem admin, só rede local), perfil com sobrescritas (proporção, zoom, borda), dashboard `zenboard-<id>`, WS `zenboard/profile`, desfazer o link. Na raiz do repositório porque o HACS e o hassfest só a procuram ali | `docs/protocolo-link.md` |
+| `integration/` | Testes da integração (puros e com o HA) e `tv_sim.py` | |
+| `core/` e `tv/` | Desenhista de cards e app Tizen: acha o HA na rede, link por código, layout igual ao da `sections`, ao vivo, direcional, segurança do OK, cards `thermostat`, `history-graph`, `picture-elements`, câmera (MJPEG) e `mini-graph` | `docs/tv-mvp.md` |
 
 Já provado: view de TV no editor nativo (`docs/spike-editor.md`), instalação pelo caminho Samstream em ~2 s
 (`docs/spike-tv.md`), tela lógica 1920×1080, WebSocket rápido, MJPEG das câmeras. Cards na TV hoje: `tile`, `entities`,
@@ -97,7 +98,7 @@ ferramentas de instalação, CORS do link.
 Esta sessão cuida só do planejamento base. Cada trabalho abaixo roda na sua própria sessão. As sessões fazem as
 perguntas na própria conversa.
 
-### Onda 3: consolidar (primeiro, sozinha)
+### Onda 3: consolidar: **feita** ([PR #1](https://github.com/maprolim/zen-board/pull/1))
 - **K. Juntar e organizar.** Mesclar os três branches em `main` (decisão do autor), monorepo (`core/`, `tv/`,
   `integration/`, `addon/`, `docs/`) e **CI no GitHub Actions** rodando `tsc`, os testes do núcleo e o pytest da
   integração com o HA atual. O CI tira os testes pesados do PC do autor. Precisa do repositório no GitHub.
@@ -105,7 +106,7 @@ perguntas na própria conversa.
 ### Onda 4: v1 (em paralelo, depois da K)
 | Sessão | Faz | Pastas |
 |---|---|---|
-| **G. Editor e aba** | Menu ⋮, perfil ao vivo (evento da integração + view e TV atualizando sozinhas), renomear, status conectado, endpoint só LAN | `integration/` |
+| **G. Editor e aba** | Menu ⋮, perfil ao vivo (evento da integração + view e TV atualizando sozinhas), renomear, status conectado, endpoint só LAN | `custom_components/`, `integration/` |
 | **I. Add-on instalador** | Add-on do HA OS com o caminho Samstream: emitir certificado (login Samsung uma vez no navegador), assinar, instalar e atualizar o app; API para a aba listar TVs | `addon/` |
 | **T. TV robusta** | Token seguro, reconexão, ícone, câmera fora da tela, sinal de conectado para a aba | `core/`, `tv/` |
 
