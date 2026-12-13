@@ -1,0 +1,90 @@
+// Connection to Home Assistant: states of the shown entities only, services and `mdi:` icons.
+import { callService, Connection, createConnection, createLongLivedTokenAuth } from "home-assistant-js-websocket";
+import type { Entity, Hass } from "../../core/src/hass";
+
+export function connect(haUrl: string, token: string): Promise<Connection> {
+  // setupRetry -1: keeps trying while HA is down; an invalid token still fails right away.
+  return createConnection({ auth: createLongLivedTokenAuth(haUrl, token), setupRetry: -1 });
+}
+
+/** Hass for the card painter. `onChange` runs after each state batch and when an icon arrives. */
+export function makeHass(conn: Connection, haUrl: string, onChange: () => void, confirm: Hass["confirm"]): Hass & { watch(ids: string[]): void } {
+  const states: Record<string, Entity> = {};
+  let unsub: (() => void) | undefined;
+  return {
+    states,
+    callService: (d, s, data, target) => {
+      callService(conn, d, s, data, target as any).catch((e) => console.log("serviço falhou", d, s, JSON.stringify(e)));
+    },
+    icon: (name) => icon(haUrl, name, onChange),
+    confirm,
+    url: (path) => haUrl + path,
+    history: (ids, hours) =>
+      conn.sendMessagePromise({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - hours * 3600000).toISOString(),
+        entity_ids: ids,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      }),
+    maxLive: 1,
+    watch(ids) {
+      if (unsub) unsub();
+      unsub = undefined;
+      for (const k of Object.keys(states)) delete states[k];
+      if (!ids.length) return onChange();
+      // The TV has ~200 MB free: subscribe only to the entities on screen, not to all of them.
+      conn
+        .subscribeMessage<any>(
+          (ev) => {
+            for (const id in ev.a || {}) states[id] = { entity_id: id, state: ev.a[id].s, attributes: ev.a[id].a || {} };
+            for (const id of ev.r || []) delete states[id];
+            for (const id in ev.c || {}) {
+              const old = states[id];
+              if (!old) continue;
+              const add = ev.c[id]["+"] || {};
+              const attrs = { ...old.attributes, ...(add.a || {}) };
+              for (const k of (ev.c[id]["-"] || {}).a || []) delete attrs[k];
+              states[id] = { entity_id: id, state: add.s !== undefined ? add.s : old.state, attributes: attrs };
+            }
+            onChange();
+          },
+          { type: "subscribe_entities", entity_ids: ids },
+        )
+        .then((u) => (unsub = u))
+        .catch((e) => console.log("subscribe_entities falhou", JSON.stringify(e)));
+    },
+  };
+}
+
+// HA serves the MDI icons in chunks (`/static/mdi/<file>.json`), as its own frontend loads them.
+let meta: Promise<Array<{ start?: string; file: string }>> | undefined;
+const chunks: Record<string, Promise<Record<string, string>>> = {};
+const icons: Record<string, string> = {};
+
+function getJson(url: string): Promise<any> {
+  return fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+}
+
+function icon(haUrl: string, name: string, onLoad: () => void): string {
+  if (name.indexOf("mdi:") !== 0) return ""; // shortcut: only the mdi: set; hass:/custom icon sets fall back to the domain icon
+  const n = name.slice(4);
+  if (n in icons) return icons[n];
+  icons[n] = ""; // loading (or failed): the domain icon shows meanwhile
+  meta = meta || getJson(haUrl + "/static/mdi/iconMetadata.json").then((m) => m.parts);
+  meta
+    .then((parts) => {
+      let file = parts[0].file;
+      for (const p of parts) if (p.start && p.start <= n) file = p.file;
+      return (chunks[file] = chunks[file] || getJson(haUrl + "/static/mdi/" + file + ".json"));
+    })
+    .then((chunk) => {
+      if (chunk[n]) {
+        icons[n] = chunk[n];
+        onLoad();
+      }
+    })
+    .catch((e) => console.log("ícone", name, "falhou", e));
+  return "";
+}
