@@ -1,7 +1,7 @@
 """Render the Zen Board icon PNGs from the geometry in zenboard-icon.svg (keep both in sync).
 
 Run from the repo root: python assets/icon/render.py   (needs Pillow)
-Outputs: tv/icon.png (Samsung TV, 512x423) and the HA brand icons (square badge, 256 and 512).
+Outputs: tv/icon.png (660x360, 11:6 like the Q80R apps-bar tiles; the documented 512x423 showed too square) and the HA brand icons (square badge, 256 and 512).
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -46,7 +46,7 @@ def save(img, path):
     print(path.relative_to(ROOT), img.size, path.stat().st_size, "bytes")
 
 
-save(draw(512, 423, 1).convert("RGB"), ROOT / "tv/icon.png")
+save(draw(660, 360, 0.95).convert("RGB"), ROOT / "tv/icon.png")
 badge = draw(512, 512, 1.25, badge_radius=112)
 save(badge, BRAND / "icon@2x.png")
 save(badge.resize((256, 256), Image.LANCZOS), BRAND / "icon.png")
