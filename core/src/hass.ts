@@ -13,6 +13,12 @@ export interface Hass {
   icon(name: string): string;
   /** Asks the user before an action with `confirmation` (HA's "Tem certeza?"). */
   confirm(text: string): Promise<boolean>;
+  /** Absolute URL of an HA path ("/local/…", "/api/…"). */
+  url(path: string): string;
+  /** History of these entities over the last `hours` (`history/history_during_period`), oldest point first. */
+  history(entityIds: string[], hours: number): Promise<Record<string, Array<{ s: string; lu: number }>>>;
+  /** Live video players the TV can hold at once (`max_live_video` of the profile). */
+  maxLive: number;
 }
 
 export function domainOf(entityId: string): string {
@@ -24,7 +30,7 @@ export function entityName(hass: Hass, entityId: string, name?: unknown): string
   return (typeof name === "string" && name) || hass.states[entityId]?.attributes.friendly_name || entityId;
 }
 
-const STATES: Record<string, string> = {
+export const STATES: Record<string, string> = {
   on: "Ligado", off: "Desligado", unavailable: "Indisponível", unknown: "Desconhecido",
   open: "Aberto", closed: "Fechado", opening: "Abrindo", closing: "Fechando",
   locked: "Trancado", unlocked: "Destrancado", home: "Em casa", not_home: "Fora",
@@ -62,6 +68,15 @@ export function defaultAction(entityId: string): "toggle" | "press" | "turn_on" 
   if (d === "button" || d === "input_button") return "press";
   if (d === "scene" || d === "script") return "turn_on";
   return "";
+}
+
+/** Whether OK on this entity does anything, given the card's tap_action (no tap_action: the safe default). */
+export function canAct(entityId: string | undefined, action: any): boolean {
+  const a = action?.action;
+  if (a === "none" || a === "navigate" || a === "url" || a === "assist") return false;
+  if (a === "perform-action" || a === "call-service") return true;
+  if (a === "toggle") return !!entityId;
+  return !!entityId && defaultAction(entityId) !== ""; // none written, more-info: the default
 }
 
 /** Runs a card's tap_action. The TV has no "more info" dialog: it falls back to the default action. */

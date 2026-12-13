@@ -1,9 +1,15 @@
 // Paints a HA `sections` view with plain DOM. Each card keeps an update() that re-reads hass.states.
 import { cardSize, columnCount, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
-import { defaultAction, domainOf, entityName, Hass, runAction, stateText } from "./hass";
+import { canAct, defaultAction, domainOf, entityName, Hass, runAction, STATES, stateText } from "./hass";
+import { buckets, Point, segments } from "./chart";
 
-export const SUPPORTED = ["heading", "tile", "entities", "button", "glance", "vertical-stack", "horizontal-stack", "grid"];
+export const SUPPORTED = [
+  "heading", "tile", "entities", "button", "glance", "vertical-stack", "horizontal-stack", "grid",
+  "thermostat", "history-graph", "picture-elements",
+  // custom: cards do not run on the TV (they need HA's frontend): these are drawn by our own equivalents.
+  "custom:advanced-camera-card", "custom:frigate-card", "custom:mini-graph-card",
+];
 
 interface Painted {
   el: HTMLElement;
@@ -192,6 +198,340 @@ function stack(c: any, hass: Hass): Painted {
   return { el, update: () => kids.forEach((k: Painted) => k.update()) };
 }
 
+function thermostat(c: any, hass: Hass): Painted {
+  const id: string = c.entity;
+  const el = h("div", "zb-card zb-thermo");
+  const top = h("div", "zb-thermo-top");
+  const name = h("div", "zb-name");
+  const mode = h("div", "zb-state");
+  top.appendChild(name);
+  top.appendChild(mode);
+  const big = h("div", "zb-thermo-big");
+  const small = h("div", "zb-state");
+  const buttons = h("div", "zb-thermo-buttons");
+  let want: number | undefined; // target sent but not confirmed yet: quick presses add up
+  const step = (d: number) => () => {
+    const a = hass.states[id]?.attributes || {};
+    const t = Math.min(a.max_temp ?? 35, Math.max(a.min_temp ?? 7, (want ?? a.temperature) + d * (a.target_temp_step || 0.5)));
+    want = t;
+    hass.callService("climate", "set_temperature", { temperature: t }, { entity_id: id });
+    paint();
+  };
+  const minus = h("div", "zb-chip", "−");
+  const plus = h("div", "zb-chip", "+");
+  focusable(minus, step(-1));
+  focusable(plus, step(1));
+  buttons.appendChild(minus);
+  buttons.appendChild(plus);
+  el.appendChild(top);
+  el.appendChild(big);
+  el.appendChild(small);
+  el.appendChild(buttons);
+  // Only the hvac-modes feature; shortcut: fan/swing modes and custom features are not drawn.
+  const modes = (c.features || []).some((f: any) => f.type === "climate-hvac-modes") ? h("div", "zb-chips") : undefined;
+  const modeChips: Record<string, HTMLElement> = {};
+  if (modes) el.appendChild(modes);
+  let shownModes = "";
+  const temp = (v: any) => (v == null ? "—" : String(v).replace(".", ",") + " °C");
+  function paint() {
+    const e = hass.states[id];
+    const a = e?.attributes || {};
+    name.textContent = entityName(hass, id, c.name);
+    mode.textContent = e ? STATES[e.state] || e.state : "";
+    const target = want ?? a.temperature;
+    if (c.show_current_as_primary) {
+      big.textContent = temp(a.current_temperature);
+      small.textContent = target != null ? "Alvo " + temp(target) : "";
+    } else {
+      big.textContent = target != null ? temp(target) : temp(a.current_temperature);
+      small.textContent = "Atual " + temp(a.current_temperature);
+    }
+    buttons.style.display = target == null ? "none" : ""; // off, or a low/high range: shortcut: ranges are not adjustable
+    el.classList.toggle("zb-off", !e || e.state === "off" || e.state === "unavailable");
+    if (modes && e && (a.hvac_modes || []).join() !== shownModes) {
+      shownModes = (a.hvac_modes || []).join();
+      modes.innerHTML = "";
+      for (const m of a.hvac_modes || []) {
+        const chip = h("div", "zb-chip", m === "off" ? "Desligar" : STATES[m] || m);
+        focusable(chip, () => hass.callService("climate", "set_hvac_mode", { hvac_mode: m }, { entity_id: id }));
+        modes.appendChild(chip);
+        modeChips[m] = chip;
+      }
+    }
+    for (const m in modeChips) modeChips[m].classList.toggle("zb-chip-on", e?.state === m);
+  }
+  return {
+    el,
+    update() {
+      if (want != null && hass.states[id]?.attributes.temperature === want) want = undefined;
+      paint();
+    },
+  };
+}
+
+// --- graphs (history from HA, only for the entities on screen) ---
+
+const LINES = ["#03a9f4", "#ff9800", "#4caf50", "#e91e63", "#9c27b0", "#00bcd4"];
+
+/** Fetches the history of `ids` when first shown and again every `every` ms (driven by update(), no timers). */
+function historyOf(hass: Hass, ids: string[], hours: number, every: number, done: (h: Record<string, Point[]>) => void) {
+  let at = 0;
+  return () => {
+    if (Date.now() - at < every) return;
+    at = Date.now();
+    hass.history(ids, hours).then(done, (e) => console.log("histórico falhou", JSON.stringify(e)));
+  };
+}
+
+function svg(tag: string, attrs: Record<string, string>): Element {
+  const e = document.createElementNS(SVG, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+/** Lines (or bars) of evenly spaced values, scaled together. */
+function chartSvg(series: number[][], colors: string[], bars: boolean): { el: Element; min: number; max: number } {
+  const all = ([] as number[]).concat(...series).filter((v) => !isNaN(v));
+  let min = Math.min(...all);
+  let max = Math.max(...all);
+  if (!all.length) (min = 0), (max = 1);
+  if (bars) min = Math.min(0, min);
+  if (max === min) (max += 1), (min -= bars ? 0 : 1);
+  const root = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "zb-chart" });
+  const y = (v: number) => (40 - ((v - min) / (max - min)) * 38 - 1).toFixed(2);
+  series.forEach((vals, k) => {
+    const w = 100 / vals.length;
+    if (bars) {
+      vals.forEach((v, i) => {
+        if (!isNaN(v)) root.appendChild(svg("rect", { x: (i * w + w * 0.1).toFixed(2), width: (w * 0.8).toFixed(2), y: y(v), height: (40 - Number(y(v)) - 1).toFixed(2) + "", fill: colors[k] }));
+      });
+      return;
+    }
+    let d = "";
+    vals.forEach((v, i) => {
+      if (isNaN(v)) return void (d += " ");
+      d += (d && d[d.length - 1] !== " " ? " L" : " M") + ((i + 0.5) * w).toFixed(2) + " " + y(v);
+    });
+    root.appendChild(svg("path", { d, fill: "none", stroke: colors[k], "stroke-width": "2", "vector-effect": "non-scaling-stroke" }));
+  });
+  return { el: root, min, max };
+}
+
+const fmt = (v: number) => (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString().replace(".", ",");
+
+function entityList(c: any): any[] {
+  return (c.entities || []).map((r: any) => (typeof r === "string" ? { entity: r } : r)).filter((r: any) => r.entity);
+}
+
+/** custom:mini-graph-card: name, current value and a graph of the first entity. */
+function miniGraph(c: any, hass: Hass): Painted {
+  const r = entityList(c)[0] || {};
+  const id: string = r.entity || "";
+  const show = c.show || {};
+  const hours = c.hours_to_show || 24;
+  const n = Math.max(2, Math.min(240, Math.round(hours * (c.points_per_hour || 0.5))));
+  const el = h("div", "zb-card zb-mini");
+  const head = h("div", "zb-mini-head");
+  const icon = iconEl();
+  const name = h("div", "zb-name");
+  const value = h("div", "zb-mini-value");
+  if (show.icon !== false) head.appendChild(icon.el);
+  if (show.name !== false) head.appendChild(name);
+  el.appendChild(head);
+  if (show.state !== false) el.appendChild(value);
+  const graph = h("div", "zb-graph");
+  if (show.graph !== false) el.appendChild(graph);
+  // shortcut: only the first entity is graphed; extra entities, colour thresholds and show.points are ignored.
+  const fetch = historyOf(hass, [id], hours, Math.max(60000, (hours * 3600000) / n), (hist) => {
+    const end = Date.now();
+    const vals = buckets(hist[id] || [], end - hours * 3600000, end, n);
+    const ch = chartSvg([vals], [c.line_color || (c.color_thresholds ? LINES[1] : LINES[0])], show.graph === "bar");
+    graph.innerHTML = "";
+    graph.appendChild(ch.el);
+    graph.appendChild(h("div", "zb-graph-max", fmt(ch.max)));
+    graph.appendChild(h("div", "zb-graph-min", fmt(ch.min)));
+  });
+  return {
+    el,
+    update() {
+      icon.set(iconFor(hass, id, r.icon || c.icon));
+      (icon.el as SVGElement).style.color = NEUTRAL;
+      name.textContent = c.name || entityName(hass, id, r.name);
+      value.textContent = stateText(hass, id);
+      if (id) fetch();
+    },
+  };
+}
+
+const TIMELINE: Record<string, string> = { on: "#ffc107", off: "#555", home: "#4caf50", not_home: "#555", unavailable: "#333", unknown: "#333", open: "#ff9800", closed: "#555" };
+function stateColorOf(s: string): string {
+  if (TIMELINE[s]) return TIMELINE[s];
+  let n = 0;
+  for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) % 997;
+  return LINES[n % LINES.length];
+}
+
+/** history-graph: numeric entities as lines in one chart, the rest as timelines. */
+function historyGraph(c: any, hass: Hass): Painted {
+  const list = entityList(c);
+  const hours = c.hours_to_show || 24;
+  const el = h("div", "zb-card zb-history");
+  if (c.title) el.appendChild(h("div", "zb-card-title", c.title));
+  const body = h("div", "");
+  el.appendChild(body);
+  const ids = list.map((r) => r.entity);
+  const fetch = historyOf(hass, ids, hours, Math.max(60000, (hours * 3600000) / 60), (hist) => {
+    const end = Date.now();
+    const start = end - hours * 3600000;
+    body.innerHTML = "";
+    const numeric = list.filter((r) => hass.states[r.entity]?.attributes.unit_of_measurement != null && !isNaN(Number(hass.states[r.entity].state)));
+    if (numeric.length) {
+      const graph = h("div", "zb-graph");
+      const ch = chartSvg(numeric.map((r) => buckets(hist[r.entity] || [], start, end, 120)), LINES, false);
+      graph.appendChild(ch.el);
+      graph.appendChild(h("div", "zb-graph-max", fmt(ch.max)));
+      graph.appendChild(h("div", "zb-graph-min", fmt(ch.min)));
+      body.appendChild(graph);
+      const legend = h("div", "zb-legend");
+      numeric.forEach((r, k) => {
+        const item = h("span", "", entityName(hass, r.entity, r.name) + " " + stateText(hass, r.entity));
+        item.style.borderColor = LINES[k % LINES.length];
+        legend.appendChild(item);
+      });
+      body.appendChild(legend);
+    }
+    for (const r of list) {
+      if (numeric.indexOf(r) >= 0) continue;
+      const row = h("div", "zb-timeline");
+      row.appendChild(h("div", "zb-state", entityName(hass, r.entity, r.name)));
+      const bar = h("div", "zb-timeline-bar");
+      for (const g of segments(hist[r.entity] || [], start, end)) {
+        const seg = h("div", "", g.to - g.from > 0.12 ? STATES[g.s] || g.s : "");
+        seg.style.left = g.from * 100 + "%";
+        seg.style.width = (g.to - g.from) * 100 + "%";
+        seg.style.backgroundColor = stateColorOf(g.s);
+        bar.appendChild(seg);
+      }
+      row.appendChild(bar);
+      body.appendChild(row);
+    }
+  });
+  return { el, update: () => ids.length && fetch() };
+}
+
+// --- picture-elements (floor plans) ---
+
+function haImage(hass: Hass, path: string): string {
+  return /^(https?:|data:)/.test(path) ? path : hass.url(path.charAt(0) === "/" ? path : "/" + path);
+}
+
+/** picture-elements: the image with state-icon, state-label and icon elements placed by style.left/top. */
+function pictureElements(c: any, hass: Hass): Painted {
+  const el = h("div", "zb-card zb-pe");
+  const img = document.createElement("img");
+  img.src = haImage(hass, c.dark_mode_image || c.image || ""); // the TV is always dark
+  el.appendChild(img);
+  const caption = h("div", "zb-pe-caption");
+  const parts: Array<() => void> = [];
+  for (const e of c.elements || []) {
+    const id: string | undefined = e.entity;
+    let box: HTMLElement;
+    let paint: () => void;
+    if (e.type === "state-icon" || e.type === "icon") {
+      box = h("div", "zb-pe-el zb-pe-icon");
+      const icon = iconEl();
+      box.appendChild(icon.el);
+      paint =
+        e.type === "icon"
+          ? () => icon.set(hass.icon(e.icon || "") || defaultIcon(undefined, ""))
+          : () => {
+              icon.set(iconFor(hass, id || "", e.icon));
+              if (id) box.style.color = e.style?.color || stateColor(hass, id, e.color);
+            };
+    } else if (e.type === "state-label" && id) {
+      box = h("div", "zb-pe-el zb-pe-label");
+      paint = () => {
+        const st = hass.states[id];
+        const v = e.attribute ? st?.attributes[e.attribute] : stateText(hass, id);
+        box.textContent = (e.prefix || "") + (v == null ? "" : v) + (e.suffix || "");
+      };
+    } else continue; // shortcut: other element types (service-button, image, conditional, custom:…) are skipped
+    for (const k in e.style || {}) box.style.setProperty(k, String(e.style[k]));
+    const action = e.tap_action;
+    // icon elements open "more info" in HA: on the TV they only act with a tap_action written.
+    if (e.type === "icon" ? action && canAct(id, action) : canAct(id, action)) {
+      focusable(box, () => runAction(hass, id, action));
+      const label = () => (e.title || (id ? entityName(hass, id) : "")) + (id && e.type !== "icon" ? " · " + stateText(hass, id) : "");
+      box.addEventListener("focus", () => ((caption.textContent = label()), (caption.style.display = "block")));
+      box.addEventListener("blur", () => (caption.style.display = "none"));
+    }
+    el.appendChild(box);
+    parts.push(paint);
+  }
+  el.appendChild(caption);
+  return { el, update: () => parts.forEach((f) => f()) };
+}
+
+// --- cameras: our own card for custom:advanced-camera-card (and its old name, custom:frigate-card) ---
+
+// One live MJPEG on the whole screen at most (~200 MB free on the TV): the newest camera wins.
+let liveImg: HTMLImageElement | undefined;
+function stopLive() {
+  if (liveImg) liveImg.removeAttribute("src"); // aborts the MJPEG request
+  liveImg = undefined;
+}
+
+/** A camera at a time, with its name chips below; OK on a chip switches. Live (MJPEG) within max_live_video. */
+function cameraCard(c: any, hass: Hass): Painted {
+  const cams = (c.cameras || []).filter((k: any) => k.camera_entity);
+  const el = h("div", "zb-card zb-cam");
+  const view = h("div", "zb-cam-view");
+  const img = document.createElement("img");
+  const title = h("div", "zb-cam-title");
+  view.appendChild(img);
+  view.appendChild(title);
+  el.appendChild(view);
+  const chips = h("div", "zb-chips");
+  if (cams.length > 1) el.appendChild(chips);
+  let cur = 0;
+  let started = false;
+  let snapAt = 0;
+  const token = () => hass.states[cams[cur].camera_entity]?.attributes.access_token;
+  function start(take: boolean) {
+    const id = cams[cur].camera_entity;
+    if (!token()) return; // state not here yet: update() tries again
+    started = true;
+    title.textContent = cams[cur].title || entityName(hass, id);
+    const live = hass.maxLive > 0 && (take || !liveImg || !document.body.contains(liveImg));
+    if (live) {
+      if (liveImg !== img) stopLive();
+      liveImg = img;
+      img.src = hass.url("/api/camera_proxy_stream/" + id + "?token=" + token());
+    } else {
+      if (liveImg === img) stopLive();
+      snapAt = Date.now();
+      img.src = hass.url("/api/camera_proxy/" + id + "?token=" + token() + "&t=" + snapAt);
+    }
+  }
+  // The stream drops (HA restart, Frigate): try again with a fresh token while this card is still the live one.
+  img.addEventListener("error", () => setTimeout(() => liveImg === img && document.body.contains(img) && start(true), 3000));
+  cams.forEach((k: any, i: number) => {
+    const chip = h("div", "zb-chip", k.title || entityName(hass, k.camera_entity));
+    focusable(chip, () => ((cur = i), start(true), paintChips()));
+    chips.appendChild(chip);
+  });
+  const paintChips = () => Array.prototype.forEach.call(chips.children, (ch: HTMLElement, i: number) => ch.classList.toggle("zb-chip-on", i === cur));
+  paintChips();
+  return {
+    el,
+    update() {
+      if (!cams.length) return;
+      if (!started) start(false);
+      else if (liveImg !== img && Date.now() - snapAt > 10000) start(false); // not live: snapshot every 10 s
+    },
+  };
+}
+
 function unsupported(c: any): Painted {
   return { el: h("div", "zb-card zb-unsupported", "Card não suportado: " + (c.type || "?")), update() {} };
 }
@@ -203,6 +543,11 @@ function card(c: any, hass: Hass): Painted {
   if (c.type === "entities") return entities(c, hass);
   if (c.type === "glance") return glance(c, hass);
   if (c.type === "vertical-stack" || c.type === "horizontal-stack" || c.type === "grid") return stack(c, hass);
+  if (c.type === "thermostat" && c.entity) return thermostat(c, hass);
+  if (c.type === "history-graph") return historyGraph(c, hass);
+  if (c.type === "picture-elements") return pictureElements(c, hass);
+  if (c.type === "custom:mini-graph-card") return miniGraph(c, hass);
+  if (c.type === "custom:advanced-camera-card" || c.type === "custom:frigate-card") return cameraCard(c, hass);
   return unsupported(c);
 }
 
@@ -213,6 +558,8 @@ export function viewEntities(view: any): string[] {
   const walk = (c: any) => {
     add(c.entity);
     for (const r of c.entities || []) add(typeof r === "string" ? r : r.entity);
+    for (const e of c.elements || []) add(e.entity); // picture-elements
+    for (const k of c.cameras || []) add(k.camera_entity); // camera card
     for (const k of c.cards || []) walk(k); // stacks and grids
   };
   for (const s of view.sections || []) for (const c of s.cards || []) walk(c);
@@ -300,5 +647,40 @@ export const CSS = `
 .zb-stack .zb-tile { min-height: 56px; }
 .zb-stack .zb-button { min-height: 112px; }
 .zb-glance-item[data-focus]:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
+.zb-chips { display: flex; flex-wrap: wrap; padding: 4px 8px 8px; }
+.zb-chip { font-size: 13px; padding: 6px 12px; margin: 4px; border-radius: 16px; background: #2a2a2a; color: #e1e1e1; }
+.zb-chip-on { background: #03a9f4; color: #fff; }
+.zb-chip[data-focus]:focus { outline: none; box-shadow: 0 0 0 3px #fff; }
+.zb-thermo { padding: 12px 16px; text-align: center; }
+.zb-thermo.zb-off .zb-thermo-big { color: #9b9b9b; }
+.zb-thermo-top { display: flex; justify-content: space-between; align-items: baseline; text-align: left; }
+.zb-thermo-big { font-size: 44px; font-weight: 300; margin: 8px 0 2px; color: #ff9800; }
+.zb-thermo-buttons { display: flex; justify-content: center; margin-top: 6px; }
+.zb-thermo-buttons .zb-chip { font-size: 22px; width: 36px; padding: 2px 0; }
+.zb-thermo .zb-chips { justify-content: center; }
+.zb-mini { padding: 12px 16px; display: flex; flex-direction: column; }
+.zb-mini-head { display: flex; align-items: center; }
+.zb-mini-head .zb-name { margin-left: 8px; }
+.zb-mini-value { font-size: 28px; text-align: center; margin: 4px 0; }
+.zb-graph { position: relative; height: 100px; margin-top: 4px; }
+.zb-chart { width: 100%; height: 100%; display: block; }
+.zb-graph-max, .zb-graph-min { position: absolute; left: 0; font-size: 11px; color: #9b9b9b; }
+.zb-graph-max { top: 0; } .zb-graph-min { bottom: 0; }
+.zb-history { padding: 8px 16px 12px; }
+.zb-legend { font-size: 12px; color: #9b9b9b; margin: 4px 0 8px; }
+.zb-legend span { border-left: 10px solid; padding-left: 6px; margin-right: 12px; }
+.zb-timeline { margin-top: 8px; }
+.zb-timeline-bar { position: relative; height: 24px; border-radius: 4px; overflow: hidden; background: #333; margin-top: 2px; }
+.zb-timeline-bar > div { position: absolute; top: 0; bottom: 0; font-size: 11px; line-height: 24px; color: #111; overflow: hidden; white-space: nowrap; text-indent: 4px; }
+.zb-pe { position: relative; }
+.zb-pe > img { display: block; width: 100%; }
+.zb-pe-el { position: absolute; transform: translate(-50%, -50%); }
+.zb-pe-icon { width: 32px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.zb-pe-label { font-size: 14px; white-space: nowrap; padding: 2px; }
+.zb-pe-el[data-focus]:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: rgba(0,0,0,.5); }
+.zb-pe-caption { display: none; position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.8); color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
+.zb-cam-view { position: relative; padding-top: 56.25%; background: #000; }
+.zb-cam-view img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.zb-cam-title { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 2px 8px; border-radius: 6px; }
 .zb-unsupported { display: flex; align-items: center; justify-content: center; padding: 12px; color: #9b9b9b; border: 1px dashed #555; min-height: 56px; text-align: center; }
 `;

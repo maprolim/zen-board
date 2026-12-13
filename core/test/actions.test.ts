@@ -1,11 +1,20 @@
 // node core/test/actions.test.ts
 import assert from "node:assert/strict";
-import { defaultAction, runAction } from "../src/hass.ts";
+import { canAct, defaultAction, runAction } from "../src/hass.ts";
 
 // Safety: OK on a lock, gate, valve or siren with no tap_action does nothing (in HA it only opens "more info").
 for (const id of ["lock.porta_sala", "cover.portao_garagem", "valve.agua", "siren.alarme", "alarm_control_panel.casa"])
   assert.equal(defaultAction(id), "", id);
 assert.equal(defaultAction("light.sala"), "toggle");
+
+// Which items get the focus (picture-elements icons, glance…): a gate with no tap_action (or more-info) is not one.
+assert.equal(canAct("cover.cortina", undefined), false);
+assert.equal(canAct("cover.cortina", { action: "more-info" }), false);
+assert.equal(canAct("cover.portao", { action: "toggle", confirmation: { text: "?" } }), true);
+assert.equal(canAct("light.sala", undefined), true);
+assert.equal(canAct("light.sala", { action: "none" }), false);
+assert.equal(canAct("binary_sensor.porta", undefined), false);
+assert.equal(canAct(undefined, { action: "perform-action", perform_action: "switch.turn_on" }), true);
 
 const calls: string[] = [];
 let answer = false;

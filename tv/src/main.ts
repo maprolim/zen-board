@@ -210,6 +210,7 @@ async function dashboard() {
       return;
     }
     const cfg: any = await conn.sendMessagePromise({ type: "lovelace/config", url_path: p.dashboard });
+    hass.maxLive = p.max_live_video != null ? p.max_live_video : 1;
     const views: any[] = cfg.views || [];
     const view = views.filter((v) => v.type === "custom:zenboard-tv-view")[0] || views.filter((v) => v.sections)[0];
     if (!view) {

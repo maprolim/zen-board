@@ -21,10 +21,12 @@ export function score(a: ClientRect, b: ClientRect, dir: number): number {
 export function focusEl(el: HTMLElement) {
   el.focus();
   const area = document.querySelector(".zb-safe") as HTMLElement | null;
-  if (!area || el.offsetParent !== area) return;
+  if (!area || !area.contains(el)) return;
   const pad = parseFloat(area.getAttribute("data-pad") || "0");
-  const top = el.offsetTop;
-  const bottom = top + el.offsetHeight;
+  // Rects, not offsetTop: elements inside a positioned box (floor plan icons) have another offsetParent.
+  const r = el.getBoundingClientRect();
+  const top = r.top - area.getBoundingClientRect().top + area.scrollTop;
+  const bottom = top + r.height;
   if (bottom > area.scrollTop + area.clientHeight - pad) area.scrollTop = bottom - area.clientHeight + pad;
   if (top < area.scrollTop + pad) area.scrollTop = top - pad;
 }

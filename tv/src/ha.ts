@@ -18,6 +18,17 @@ export function makeHass(conn: Connection, haUrl: string, onChange: () => void, 
     },
     icon: (name) => icon(haUrl, name, onChange),
     confirm,
+    url: (path) => haUrl + path,
+    history: (ids, hours) =>
+      conn.sendMessagePromise({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - hours * 3600000).toISOString(),
+        entity_ids: ids,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      }),
+    maxLive: 1,
     watch(ids) {
       if (unsub) unsub();
       unsub = undefined;
