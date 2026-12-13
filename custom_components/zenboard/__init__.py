@@ -111,11 +111,11 @@ class PairView(HomeAssistantView):
             name = str(body.get("name") or "TV")[:40]
             profile = clean_profile(body.get("profile", {}))
         except (ValueError, KeyError, TypeError) as err:
-            return _cors(self.json_message(f"pedido inválido: {err}", 400))
+            return _cors(self.json_message(f"invalid request: {err}", 400))
         try:
             p = zb.pairing.start(request.remote or "?", device_id, name, profile, time.time())
         except LinkError:
-            return _cors(self.json_message("muitos códigos pendentes, tente daqui a pouco", 429))
+            return _cors(self.json_message("too many pending codes, try again shortly", 429))
         return _cors(self.json({
             "pair_id": p.pair_id, "secret": p.secret, "code": p.code,
             "expires_in": int(p.expires - time.time()), "poll_interval": 2,
@@ -133,7 +133,7 @@ class PairStatusView(HomeAssistantView):
             body = await request.json()
             res = zb.pairing.poll(str(body["pair_id"]), str(body["secret"]), time.time())
         except (ValueError, KeyError, TypeError):
-            return _cors(self.json_message("pedido inválido", 400))
+            return _cors(self.json_message("invalid request", 400))
         return _cors(self.json(res))
 
 
@@ -178,9 +178,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _zb(hass, connection, msg) -> ZenBoard | None:
     zb = hass.data.get(DOMAIN)
     if zb is None:
-        connection.send_error(msg["id"], "not_loaded", "Zen Board não está carregado")
+        connection.send_error(msg["id"], "not_loaded", "Zen Board is not loaded")
     elif "tv" in msg and msg["tv"] not in zb.tvs:
-        connection.send_error(msg["id"], "not_found", f"TV {msg['tv']} desconhecida")
+        connection.send_error(msg["id"], "not_found", f"unknown TV {msg['tv']}")
         return None
     return zb
 
@@ -254,7 +254,7 @@ def ws_profile(hass, connection, msg):
         (k for k, v in zb.tvs.items() if v["user_id"] == connection.user.id), None
     )
     if tv_id is None:
-        connection.send_error(msg["id"], "not_found", "este usuário não é uma TV linkada")
+        connection.send_error(msg["id"], "not_found", "this user is not a linked TV")
         return
     tv = zb.tvs[tv_id]
     connection.send_result(msg["id"], {

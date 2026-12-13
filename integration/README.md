@@ -1,21 +1,21 @@
 # integration
 
-Testes e ferramentas da integração do HA. O código fica em
-[`custom_components/zenboard/`](../custom_components/zenboard/), na raiz do repositório, que é onde o
-HACS e o hassfest a procuram. Protocolo do link: [docs/protocolo-link.md](../docs/protocolo-link.md).
+Tests and tools for the HA integration. The code lives in
+[`custom_components/zenboard/`](../custom_components/zenboard/), at the repository root, which is where
+HACS and hassfest look for it. Link protocol: [docs/link-protocol.md](../docs/link-protocol.md).
 
-## Testar
+## Test
 
 ```sh
-python -m pytest integration/tests          # test_logic.py roda sem HA; test_init.py é pulado
+python -m pytest integration/tests          # test_logic.py runs without HA; test_init.py is skipped
 ```
 
-O teste com o HA (`test_init.py`) precisa do `pytest-homeassistant-custom-component` (Python 3.14,
-`integration/requirements-test.txt`) e roda no CI, que também passa o hassfest e a validação do HACS.
+The HA test (`test_init.py`) needs `pytest-homeassistant-custom-component` (Python 3.14,
+`integration/requirements-test.txt`) and runs in CI, which also runs hassfest and the HACS validation.
 
-## Instalar
+## Install
 
-HACS (repositório personalizado, categoria Integração) ou copiar `custom_components/zenboard/` para a
-pasta `config/custom_components/` do HA e reiniciar. Sem Samba/SSH: ver o fim de `docs/protocolo-link.md`.
+HACS (custom repository, Integration category) or copy `custom_components/zenboard/` into HA's
+`config/custom_components/` folder and restart. Without Samba/SSH: see the end of `docs/link-protocol.md`.
 
-`tools/tv_sim.py`: uma TV de mentira para testar o link sem a TV (`pip install websockets`).
+`tools/tv_sim.py`: a fake TV to test the link without a TV (`pip install websockets`).

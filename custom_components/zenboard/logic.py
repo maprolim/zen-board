@@ -120,14 +120,14 @@ class Pairing:
 
 def _num(v, lo, hi, kind=float):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
-        raise ValueError(f"fora da faixa {lo}..{hi}: {v!r}")
+        raise ValueError(f"out of range {lo}..{hi}: {v!r}")
     return kind(v)
 
 
 def clean_profile(raw) -> dict:
     """What the TV reports, from an unauthenticated request: keep only known, bounded fields."""
     if not isinstance(raw, dict):
-        raise ValueError("perfil não é um objeto")
+        raise ValueError("profile is not an object")
     out = {}
     for key in ("model", "tizen", "firmware"):
         if key in raw:
@@ -137,7 +137,7 @@ def clean_profile(raw) -> dict:
     if "resolution" in raw:
         r = raw["resolution"]
         if not isinstance(r, list) or len(r) != 2:
-            raise ValueError("resolution deve ser [largura, altura]")
+            raise ValueError("resolution must be [width, height]")
         out["resolution"] = [_num(r[0], 320, 7680, int), _num(r[1], 240, 4320, int)]
     if "memory_mb" in raw:
         out["memory_mb"] = _num(raw["memory_mb"], 0, 1 << 20, int)
@@ -151,7 +151,7 @@ def clean_profile(raw) -> dict:
         if key in raw:
             v = raw[key]
             if not isinstance(v, list) or len(v) > limit:
-                raise ValueError(f"{key} deve ser uma lista de até {limit}")
+                raise ValueError(f"{key} must be a list of up to {limit}")
             out[key] = [str(x)[:48] for x in v]
     return out
 
@@ -168,10 +168,10 @@ def clean_overrides(raw: dict) -> dict:
             out[key] = _num(v, 0, 0.2)
         elif key == "aspect":
             if not isinstance(v, str) or not re.fullmatch(r"\d{1,2}:\d{1,2}", v) or "0" in v.split(":"):
-                raise ValueError("proporção no formato L:A, ex.: 16:9")
+                raise ValueError("aspect as W:H, e.g. 16:9")
             out[key] = v
         else:
-            raise ValueError(f"campo desconhecido: {key}")
+            raise ValueError(f"unknown field: {key}")
     return out
 
 

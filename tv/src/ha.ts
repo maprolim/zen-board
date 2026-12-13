@@ -14,7 +14,7 @@ export function makeHass(conn: Connection, haUrl: string, onChange: () => void, 
   return {
     states,
     callService: (d, s, data, target) => {
-      callService(conn, d, s, data, target as any).catch((e) => console.log("serviço falhou", d, s, JSON.stringify(e)));
+      callService(conn, d, s, data, target as any).catch((e) => console.log("service failed", d, s, JSON.stringify(e)));
     },
     icon: (name) => icon(haUrl, name, onChange),
     confirm,
@@ -85,6 +85,6 @@ function icon(haUrl: string, name: string, onLoad: () => void): string {
         onLoad();
       }
     })
-    .catch((e) => console.log("ícone", name, "falhou", e));
+    .catch((e) => console.log("icon", name, "failed", e));
   return "";
 }

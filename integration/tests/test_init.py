@@ -16,7 +16,7 @@ async def test_setup_pair_and_ws(hass, hass_client_no_auth, hass_ws_client):
     assert hass.data["zenboard"]
 
     client = await hass_client_no_auth()
-    resp = await client.post("/api/zenboard/pair", json={"device_id": "dev1", "name": "TV Teste"})
+    resp = await client.post("/api/zenboard/pair", json={"device_id": "dev1", "name": "Test TV"})
     assert resp.status == 200
     body = await resp.json()
     assert len(body["code"]) == 6

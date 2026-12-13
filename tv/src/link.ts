@@ -1,4 +1,4 @@
-// TV side of the link (docs/protocolo-link.md): find HA, ask for a code, wait for the token.
+// TV side of the link (docs/link-protocol.md): find HA, ask for a code, wait for the token.
 import { tvProfile } from "./tv";
 
 /** POST with a text/plain body, so the request needs no CORS preflight. Resolves with [status, json]. */
@@ -15,7 +15,7 @@ function post(url: string, body: unknown, timeout = 8000): Promise<[number, any]
       } catch (e) {}
       ok([x.status, json]);
     };
-    x.onerror = x.ontimeout = () => fail(new Error("sem resposta de " + url));
+    x.onerror = x.ontimeout = () => fail(new Error("no answer from " + url));
     x.send(JSON.stringify(body));
   });
 }

@@ -1,9 +1,10 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { checkView } from "./zenboard-check.js";
+import { setLanguage, t } from "./zenboard-i18n.js";
 
 const ERRORS = {
-  bad_code: "Código errado ou expirado. Confira o código na TV.",
-  locked: "Muitos códigos errados seguidos. Espere 1 minuto e tente de novo.",
+  bad_code: "Wrong or expired code. Check the code on the TV.",
+  locked: "Too many wrong codes in a row. Wait 1 minute and try again.",
 };
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
@@ -21,6 +22,7 @@ class ZenboardPanel extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    setLanguage(hass.language);
     if (first) this._load();
   }
 
@@ -31,7 +33,7 @@ class ZenboardPanel extends HTMLElement {
     try {
       tvs = await this._ws({ type: "zenboard/tvs" });
     } catch (e) {
-      note = `Erro ao ler as TVs: ${e.message}`;
+      note = t("Could not read the TVs: {error}", { error: e.message });
     }
     this._render(tvs, note);
     for (const tv of tvs) this._warnings(tv);
@@ -63,15 +65,15 @@ class ZenboardPanel extends HTMLElement {
         <h1>Zen Board</h1>
         <div class="note" id="note">${esc(note)}</div>
         <div class="card">
-          <h2>Linkar uma TV</h2>
-          <p class="muted">Abra o Zen Board na TV: ela mostra um código. Digite o código aqui.</p>
+          <h2>${t("Link a TV")}</h2>
+          <p class="muted">${t("Open Zen Board on the TV: it shows a code. Type the code here.")}</p>
           <form class="row" id="link">
-            <label>Código da TV<input class="code" name="code" required autocomplete="off" maxlength="8"></label>
-            <label>Nome (opcional)<input name="name" maxlength="40" placeholder="ex.: Sala"></label>
-            <button>Linkar</button>
+            <label>${t("TV code")}<input class="code" name="code" required autocomplete="off" maxlength="8"></label>
+            <label>${t("Name (optional)")}<input name="name" maxlength="40" placeholder="${t("e.g. Living room")}"></label>
+            <button>${t("Link")}</button>
           </form>
         </div>
-        ${tvs.length ? "" : `<p class="muted">Nenhuma TV linkada ainda.</p>`}
+        ${tvs.length ? "" : `<p class="muted">${t("No TV linked yet.")}</p>`}
         ${tvs.map((tv) => this._tvCard(tv)).join("")}
       </div>`;
     this.querySelector("#link").onsubmit = (ev) => this._link(ev);
@@ -87,31 +89,30 @@ class ZenboardPanel extends HTMLElement {
     const p = tv.profile, e = tv.effective, o = tv.overrides;
     const facts = [p.model, p.tizen && `Tizen ${p.tizen}`, p.chromium && `Chromium ${p.chromium}`,
       p.resolution && `${p.resolution[0]}×${p.resolution[1]}`, p.memory_mb && `${p.memory_mb} MB`]
-      .filter(Boolean).join(" · ") || "a TV não informou detalhes";
+      .filter(Boolean).join(" · ") || t("the TV gave no details");
     return `
       <div class="card" data-tv="${esc(tv.id)}">
         <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span></h2>
-        <div class="muted">${esc(facts)}. Linkada em ${esc(new Date(tv.linked_at).toLocaleString())}.</div>
-        <div class="muted">Na TV: tela lógica ${e.resolution[0]}×${e.resolution[1]}, zoom ${e.zoom},
-          borda segura ${Math.round(e.safe_area * 100)}%.</div>
+        <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
+        <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
         <form class="row" style="margin:12px 0">
-          <label>Proporção<select name="aspect">${ASPECTS.map((a) =>
-            `<option value="${a}" ${(o.aspect || "") === a ? "selected" : ""}>${a || "a da TV"}</option>`).join("")}
+          <label>${t("Aspect ratio")}<select name="aspect">${ASPECTS.map((a) =>
+            `<option value="${a}" ${(o.aspect || "") === a ? "selected" : ""}>${a || t("the TV's")}</option>`).join("")}
           </select></label>
           <label>Zoom<input name="zoom" type="number" step="0.05" min="0.5" max="4" value="${o.zoom ?? ""}"
             placeholder="${p.zoom ?? 1} (TV)" style="width:7em"></label>
-          <label>Borda segura (%)<input name="safe" type="number" step="0.5" min="0" max="20"
+          <label>${t("Safe border (%)")}<input name="safe" type="number" step="0.5" min="0" max="20"
             value="${o.safe_area != null ? o.safe_area * 100 : ""}"
             placeholder="${Math.round((p.safe_area ?? 0.05) * 100)} (TV)" style="width:7em"></label>
-          <button class="ghost">Salvar perfil</button>
+          <button class="ghost">${t("Save profile")}</button>
         </form>
         <div class="row">
           ${tv.dashboard
-            ? `<a href="/${esc(tv.dashboard)}/tv?edit=1"><button type="button">Desenhar dashboard</button></a>
+            ? `<a href="/${esc(tv.dashboard)}/tv?edit=1"><button type="button">${t("Design dashboard")}</button></a>
                <span class="muted">/${esc(tv.dashboard)}</span>`
-            : `<button type="button" class="create">Criar dashboard ${esc(dashPath(tv))}</button>`}
+            : `<button type="button" class="create">${t("Create dashboard {path}", { path: esc(dashPath(tv)) })}</button>`}
           <span style="flex:1"></span>
-          <button type="button" class="danger unlink">Desfazer link</button>
+          <button type="button" class="danger unlink">${t("Unlink")}</button>
         </div>
         <div class="warn"></div>
       </div>`;
@@ -124,9 +125,9 @@ class ZenboardPanel extends HTMLElement {
     if (f.get("name").trim()) msg.name = f.get("name").trim();
     try {
       const tv = await this._ws(msg);
-      this._load(`TV "${tv.name}" linkada. Agora crie o dashboard dela.`);
+      this._load(t('TV "{name}" linked. Now create its dashboard.', { name: tv.name }));
     } catch (e) {
-      this.querySelector("#note").textContent = ERRORS[e.code] || `Erro: ${e.message}`;
+      this.querySelector("#note").textContent = ERRORS[e.code] ? t(ERRORS[e.code]) : t("Error: {error}", { error: e.message });
     }
   }
 
@@ -138,9 +139,9 @@ class ZenboardPanel extends HTMLElement {
       await this._ws({ type: "zenboard/update", tv: tv.id, overrides: {
         aspect: f.get("aspect") || null, zoom: num(f.get("zoom")), safe_area: num(f.get("safe"), 100),
       } });
-      this._load(`Perfil de "${tv.name}" salvo. Recarregue o dashboard para ver a moldura nova.`);
+      this._load(t('Profile of "{name}" saved. Reload the dashboard to see the new frame.', { name: tv.name }));
     } catch (e) {
-      this.querySelector("#note").textContent = `Erro: ${e.message}`;
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -149,7 +150,7 @@ class ZenboardPanel extends HTMLElement {
     try {
       const existing = (await this._ws({ type: "lovelace/dashboards/list" })).find((d) => d.url_path === url_path);
       if (existing) {
-        if (!confirm(`O dashboard /${url_path} já existe. Usar ele para esta TV, sem mudar nada nele?`)) return;
+        if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}`,
@@ -157,24 +158,24 @@ class ZenboardPanel extends HTMLElement {
         await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
       }
       await this._ws({ type: "zenboard/update", tv: tv.id, dashboard: url_path });
-      this._load(`Dashboard /${url_path} pronto. Clique em "Desenhar dashboard".`);
+      this._load(t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
     } catch (e) {
-      this.querySelector("#note").textContent = `Erro ao criar o dashboard: ${e.message}`;
+      this.querySelector("#note").textContent = t("Could not create the dashboard: {error}", { error: e.message });
     }
   }
 
   async _unlink(tv) {
-    if (!confirm(`Desfazer o link de "${tv.name}"? A TV perde o acesso ao Home Assistant na hora.`)) return;
-    const dropDash = tv.dashboard && confirm(`Apagar também o dashboard /${tv.dashboard}? (Cancelar mantém o dashboard.)`);
+    if (!confirm(t('Unlink "{name}"? The TV loses access to Home Assistant right away.', { name: tv.name }))) return;
+    const dropDash = tv.dashboard && confirm(t("Delete the dashboard /{path} too? (Cancel keeps the dashboard.)", { path: tv.dashboard }));
     try {
       await this._ws({ type: "zenboard/unlink", tv: tv.id });
       if (dropDash) {
         const d = (await this._ws({ type: "lovelace/dashboards/list" })).find((x) => x.url_path === tv.dashboard);
         if (d) await this._ws({ type: "lovelace/dashboards/delete", dashboard_id: d.id });
       }
-      this._load(`Link de "${tv.name}" desfeito${dropDash ? " e dashboard apagado" : ""}.`);
+      this._load(dropDash ? t('"{name}" unlinked and its dashboard deleted.', { name: tv.name }) : t('"{name}" unlinked.', { name: tv.name }));
     } catch (e) {
-      this.querySelector("#note").textContent = `Erro: ${e.message}`;
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -185,11 +186,11 @@ class ZenboardPanel extends HTMLElement {
       const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
       const warns = cfg.views.flatMap((v) => (v.type === "custom:zenboard-tv-view" ? checkView(v, tv.effective) : []));
       box.textContent = warns.length
-        ? `⚠ ${warns.length} card(s) não aparecem na TV:\n` +
-          warns.map((w) => `seção ${w.section + 1}, card ${w.card + 1}: ${w.reason}`).join("\n")
+        ? t("⚠ {count} card(s) do not show on the TV:", { count: warns.length }) + "\n" +
+          warns.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })).join("\n")
         : "";
     } catch {
-      box.textContent = "Dashboard sem configuração ainda.";
+      box.textContent = t("Dashboard has no configuration yet.");
     }
   }
 }

@@ -1,6 +1,7 @@
 // custom:zenboard-tv-view — wraps the native sections view inside a TV frame.
 // The native view keeps add/edit/drag/delete; Zen Board only adds the frame and the warnings.
 import { checkView } from "./zenboard-check.js";
+import { setLanguage, t } from "./zenboard-i18n.js";
 
 const FORWARD = ["hass", "lovelace", "narrow", "index", "path", "isStrategy", "cards", "badges", "sections"];
 
@@ -64,7 +65,7 @@ class ZenboardTvView extends HTMLElement {
     } catch (e) {
       this._profile = null;
       this.shadowRoot.querySelector(".info").textContent =
-        `Zen Board: perfil da TV "${this._profileFor || "?"}" indisponível (${e.message || e.code}). A TV está linkada na aba Zen Board?`;
+        t('Zen Board: profile of TV "{tv}" unavailable ({error}). Is the TV linked in the Zen Board tab?', { tv: this._profileFor || "?", error: e.message || e.code });
     }
     this._layout();
   }
@@ -106,7 +107,7 @@ class ZenboardTvView extends HTMLElement {
       padding: `${safe * tvH}px ${safe * tvW}px`,
     });
     this.shadowRoot.querySelector(".info").textContent =
-      `${p.name} — ${w}×${h}, zoom ${zoom}, borda segura ${Math.round(safe * 100)}%`;
+      t("{name} — {w}×{h}, zoom {zoom}, safe border {safe}%", { name: p.name, w, h, zoom, safe: Math.round(safe * 100) });
     this._markCards();
   }
 
@@ -116,8 +117,8 @@ class ZenboardTvView extends HTMLElement {
     if (!p || !view) return;
     const warnings = checkView(view, p);
     this.shadowRoot.querySelector(".warn").textContent = warnings.length
-      ? `⚠ ${warnings.length} card(s) não aparecem na TV: ` +
-        warnings.map((w) => `seção ${w.section + 1}, card ${w.card + 1}: ${w.reason}`).join("; ")
+      ? t("⚠ {count} card(s) do not show on the TV:", { count: warnings.length }) + " " +
+        warnings.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })).join("; ")
       : "";
     const bad = new Set(warnings.map((w) => `${w.section}:${w.card}`));
     (this._props.sections || []).forEach((sec, s) =>
@@ -139,7 +140,7 @@ FORWARD.forEach((k) =>
     set(v) {
       this._props[k] = v;
       if (this._inner) this._inner[k] = v;
-      if (k === "hass") { this._hass = v; this._loadProfile(); this._ensureInner(); }
+      if (k === "hass") { this._hass = v; setLanguage(v.language); this._loadProfile(); this._ensureInner(); }
       if (k === "lovelace" || k === "sections") requestAnimationFrame(() => this._layout());
     },
   })

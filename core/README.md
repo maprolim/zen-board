@@ -1,15 +1,17 @@
 # core
 
-Desenhista de cards da Zen Board: transforma a config Lovelace e o estado do HA em HTML para a TV
-(layout igual ao da view `sections`, ícones, gráficos, ações e a segurança do OK). Não tem build nem
-`node_modules` próprios: é compilado junto com o app em `tv/`, que traz as dependências.
+Zen Board's card renderer: turns the Lovelace config and HA's state into HTML for the TV
+(same layout as the `sections` view, icons, charts, actions and the OK safety rules). It has no build or
+`node_modules` of its own: it is compiled together with the app in `tv/`, which brings the dependencies.
 
-## Testar
+## Test
 
-Os testes rodam direto no Node 24 (lê TypeScript sem compilar), a partir de `tv/`:
+The tests run directly on Node 24 (which reads TypeScript without compiling), from `tv/`:
 
 ```sh
 cd tv
 npm test        # node ../core/test/*.test.ts
-npm run check   # tsc com lib es2017: pega APIs que o Chromium 63 da TV não tem
+npm run check   # tsc with lib es2017: catches APIs the TV's Chromium 63 lacks
 ```
+
+UI strings are in English in the code; the pt-BR translation is in `src/i18n/pt-BR.ts`.

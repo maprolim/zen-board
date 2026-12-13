@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { canAct, defaultAction, runAction } from "../src/hass.ts";
 
 // Safety: OK on a lock, gate, valve or siren with no tap_action does nothing (in HA it only opens "more info").
-for (const id of ["lock.porta_sala", "cover.portao_garagem", "valve.agua", "siren.alarme", "alarm_control_panel.casa"])
+for (const id of ["lock.porta_sala", "cover.gate_garagem", "valve.agua", "siren.alarme", "alarm_control_panel.casa"])
   assert.equal(defaultAction(id), "", id);
-assert.equal(defaultAction("light.sala"), "toggle");
+assert.equal(defaultAction("light.living_room"), "toggle");
 
 // Which items get the focus (picture-elements icons, glance…): a gate with no tap_action (or more-info) is not one.
 assert.equal(canAct("cover.cortina", undefined), false);
 assert.equal(canAct("cover.cortina", { action: "more-info" }), false);
-assert.equal(canAct("cover.portao", { action: "toggle", confirmation: { text: "?" } }), true);
-assert.equal(canAct("light.sala", undefined), true);
-assert.equal(canAct("light.sala", { action: "none" }), false);
+assert.equal(canAct("cover.gate", { action: "toggle", confirmation: { text: "?" } }), true);
+assert.equal(canAct("light.living_room", undefined), true);
+assert.equal(canAct("light.living_room", { action: "none" }), false);
 assert.equal(canAct("binary_sensor.porta", undefined), false);
 assert.equal(canAct(undefined, { action: "perform-action", perform_action: "switch.turn_on" }), true);
 
@@ -27,11 +27,11 @@ const hass: any = {
 runAction(hass, "lock.porta_sala", undefined); // no tap_action: nothing
 runAction(hass, "lock.porta_sala", { action: "more-info" }); // nothing
 runAction(hass, "lock.porta_sala", { action: "toggle" }); // explicit: unlocks
-runAction(hass, "light.sala", undefined); // default toggle
-runAction(hass, "cover.portao", { action: "toggle", confirmation: { text: "?" } }); // user says no
+runAction(hass, "light.living_room", undefined); // default toggle
+runAction(hass, "cover.gate", { action: "toggle", confirmation: { text: "?" } }); // user says no
 await Promise.resolve();
 answer = true;
-runAction(hass, "cover.portao", { action: "toggle", confirmation: { text: "?" } }); // user says yes
+runAction(hass, "cover.gate", { action: "toggle", confirmation: { text: "?" } }); // user says yes
 await new Promise((ok) => setTimeout(ok, 0));
 assert.deepEqual(calls, ["lock.unlock", "homeassistant.toggle", "homeassistant.toggle"]);
 console.log("actions ok");

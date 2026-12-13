@@ -19,4 +19,4 @@ cpSync("config.xml", "app/config.xml");
 const html = readFileSync("index.html", "utf8");
 writeFileSync("app/index.html", dev ? html.replace('<script src="main.js"></script>', '<script src="dev.js"></script>') : html);
 if (dev) cpSync("dev.js", "app/dev.js");
-console.log("app/ pronto", dev ? "(dev)" : "", readFileSync("app/main.js").length, "bytes");
+console.log("app/ ready", dev ? "(dev)" : "", readFileSync("app/main.js").length, "bytes");

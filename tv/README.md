@@ -1,20 +1,20 @@
 # tv
 
-App web Tizen (`ZenBoardTV.ZenBoard`) que roda na TV Samsung: acha o HA na rede, faz o link por código
-com a integração e desenha o dashboard da TV com o `core/`. Relatório do MVP: [docs/tv-mvp.md](../docs/tv-mvp.md).
+Tizen web app (`ZenBoardTV.ZenBoard`) that runs on the Samsung TV: finds HA on the network, links by code
+with the integration and draws the TV's dashboard with `core/`. MVP report: [docs/tv-mvp.md](../docs/tv-mvp.md).
 
-## Compilar e testar
+## Build and test
 
 Node 24.
 
 ```sh
 npm ci
-npm run check    # tsc (só tipos; lib es2017)
-npm test         # testes do core/
-npm run build    # gera app/ (a pasta do .wgt); --dev: app/ carrega o código enviado pelo dev.mjs
+npm run check    # tsc (types only; lib es2017)
+npm test         # core/ tests
+npm run build    # builds app/ (the .wgt folder); --dev: app/ loads code pushed by dev.mjs
 ```
 
-O CI empacota `app/` como `zenboard-tv-unsigned.wgt` (artefato do job). Ele não instala sem assinatura:
-assinar e instalar na TV é o caminho Samstream de [docs/spike-tv.md](../docs/spike-tv.md) (o add-on, na onda 4).
+CI packs `app/` as `zenboard-tv-unsigned.wgt` (a job artifact). It does not install unsigned:
+signing and installing on the TV is the Samstream path in [docs/spike-tv.md](../docs/spike-tv.md) (the add-on, in wave 4).
 
-Na TV, sem reinstalar: `node dev.mjs <porta> push|unpush|eval|key` (cabeçalho do `dev.mjs`).
+On the TV, without reinstalling: `node dev.mjs <port> push|unpush|eval|key` (see the header of `dev.mjs`).

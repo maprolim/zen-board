@@ -1,4 +1,5 @@
 // What the card painter needs from Home Assistant. The TV app (or anything else) provides it.
+import { t } from "./i18n.ts";
 
 export interface Entity {
   entity_id: string;
@@ -11,7 +12,7 @@ export interface Hass {
   callService(domain: string, service: string, data: Record<string, unknown>, target?: unknown): void;
   /** Icon from the config (`mdi:…`): SVG path, or "" while it loads (the app redraws when it arrives). */
   icon(name: string): string;
-  /** Asks the user before an action with `confirmation` (HA's "Tem certeza?"). */
+  /** Asks the user before an action with `confirmation` (HA's "Are you sure?"). */
   confirm(text: string): Promise<boolean>;
   /** Absolute URL of an HA path ("/local/…", "/api/…"). */
   url(path: string): string;
@@ -30,31 +31,56 @@ export function entityName(hass: Hass, entityId: string, name?: unknown): string
   return (typeof name === "string" && name) || hass.states[entityId]?.attributes.friendly_name || entityId;
 }
 
-export const STATES: Record<string, string> = {
-  on: "Ligado", off: "Desligado", unavailable: "Indisponível", unknown: "Desconhecido",
-  open: "Aberto", closed: "Fechado", opening: "Abrindo", closing: "Fechando",
-  locked: "Trancado", unlocked: "Destrancado", home: "Em casa", not_home: "Fora",
-  playing: "Tocando", paused: "Pausado", idle: "Ocioso", standby: "Em espera",
-  heat: "Aquecer", cool: "Resfriar", auto: "Automático", heat_cool: "Aquecer/Resfriar", dry: "Secar", fan_only: "Ventilar",
-  above_horizon: "Acima do horizonte", below_horizon: "Abaixo do horizonte",
-  cleaning: "Limpando", docked: "Na base", returning: "Voltando",
+const STATES: Record<string, string> = {
+  on: "On",
+  off: "Off",
+  unavailable: "Unavailable",
+  unknown: "Unknown",
+  open: "Open",
+  closed: "Closed",
+  opening: "Opening",
+  closing: "Closing",
+  locked: "Locked",
+  unlocked: "Unlocked",
+  home: "Home",
+  not_home: "Away",
+  playing: "Playing",
+  paused: "Paused",
+  idle: "Idle",
+  standby: "Standby",
+  heat: "Heat",
+  cool: "Cool",
+  auto: "Auto",
+  heat_cool: "Heat/Cool",
+  dry: "Dry",
+  fan_only: "Fan only",
+  above_horizon: "Above horizon",
+  below_horizon: "Below horizon",
+  cleaning: "Cleaning",
+  docked: "Docked",
+  returning: "Returning",
 };
 
-/** State text as HA shows it (in Portuguese for the common states). */
+/** A state value as HA labels it, in the UI language (raw when unknown). */
+export function stateLabel(state: string): string {
+  return STATES[state] ? t(STATES[state]) : state;
+}
+
+/** State text as HA shows it (common states translated to the UI language). */
 export function stateText(hass: Hass, entityId: string): string {
   const e = hass.states[entityId];
-  if (!e) return "Entidade não encontrada";
+  if (!e) return t("Entity not found");
   const d = domainOf(entityId);
   if (d === "light" && e.state === "on" && e.attributes.brightness != null)
     return Math.round((e.attributes.brightness / 255) * 100) + "%";
   if (d === "climate" && e.attributes.current_temperature != null)
-    return (STATES[e.state] || e.state) + " · " + e.attributes.current_temperature + " °C";
+    return stateLabel(e.state) + " · " + e.attributes.current_temperature + " °C";
   if (d === "cover" && e.state === "open" && e.attributes.current_position != null)
-    return "Aberto · " + e.attributes.current_position + "%";
+    return stateLabel("open") + " · " + e.attributes.current_position + "%";
   if (d === "scene" || d === "script" || d === "button" || d === "input_button") return "";
   const unit = e.attributes.unit_of_measurement;
   if (unit && !isNaN(Number(e.state))) return e.state + " " + unit;
-  return STATES[e.state] || e.state;
+  return stateLabel(e.state);
 }
 
 // OK with no tap_action toggles these. Locks, covers (garage gates), valves, sirens and alarms never act by
@@ -83,7 +109,7 @@ export function canAct(entityId: string | undefined, action: any): boolean {
 export function runAction(hass: Hass, entityId: string | undefined, action: any): void {
   const c = action?.confirmation;
   if (c && !c._ok) {
-    const text = (typeof c === "object" && c.text) || "Tem certeza?";
+    const text = (typeof c === "object" && c.text) || t("Are you sure?");
     hass.confirm(text).then((yes) => yes && runAction(hass, entityId, { ...action, confirmation: { _ok: true } }));
     return;
   }

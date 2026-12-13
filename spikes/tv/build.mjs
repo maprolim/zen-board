@@ -1,4 +1,4 @@
-// Gera app/ (pasta do .wgt). Lê config.local.json, que fica fora do git (tem o token).
+// Builds app/ (the .wgt folder). Reads config.local.json, which stays outside git (it has the token).
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 
@@ -14,4 +14,4 @@ await build({
   define: { __CONFIG__: JSON.stringify({ haUrl: "", token: "", streamUrl: "", camera: "", ...cfg }) },
 });
 for (const f of ["index.html", "config.xml"]) cpSync(f, "app/" + f);
-console.log("app/ pronto", cfg.token ? "(com token)" : "(SEM token)");
+console.log("app/ ready", cfg.token ? "(with token)" : "(NO token)");

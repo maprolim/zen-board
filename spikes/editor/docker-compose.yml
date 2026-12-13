@@ -1,4 +1,4 @@
-# HA de teste do spike. Nada aqui fala com o HA de produção.
+# The spike's test HA. Nothing here talks to the production HA.
 services:
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:stable

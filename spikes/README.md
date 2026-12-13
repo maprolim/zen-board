@@ -1,5 +1,5 @@
 # spikes
 
-Referência histórica: os testes de viabilidade da onda 1, mantidos como estavam. O código vivo está em
-`core/`, `tv/` e `custom_components/`. Resultados: [docs/spike-editor.md](../docs/spike-editor.md) e
+Historical reference: the wave 1 feasibility tests, kept as they were (comments translated to English). The live code is in
+`core/`, `tv/` and `custom_components/`. Results: [docs/spike-editor.md](../docs/spike-editor.md) and
 [docs/spike-tv.md](../docs/spike-tv.md).

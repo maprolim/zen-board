@@ -1,7 +1,8 @@
 // Paints a HA `sections` view with plain DOM. Each card keeps an update() that re-reads hass.states.
 import { cardSize, columnCount, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
-import { canAct, defaultAction, domainOf, entityName, Hass, runAction, STATES, stateText } from "./hass";
+import { canAct, defaultAction, domainOf, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
+import { t } from "./i18n.ts";
 import { buckets, Point, segments } from "./chart";
 
 export const SUPPORTED = [
@@ -150,7 +151,7 @@ function entities(c: any, hass: Hass): Painted {
         value.className = "zb-switch" + (isActive(e) ? " zb-on" : "");
       } else {
         value.className = "zb-state";
-        value.textContent = kind === "turn_on" ? "Executar" : kind === "press" ? "Apertar" : stateText(hass, r.entity);
+        value.textContent = kind === "turn_on" ? t("Run") : kind === "press" ? t("Press") : stateText(hass, r.entity);
       }
     });
   }
@@ -237,14 +238,14 @@ function thermostat(c: any, hass: Hass): Painted {
     const e = hass.states[id];
     const a = e?.attributes || {};
     name.textContent = entityName(hass, id, c.name);
-    mode.textContent = e ? STATES[e.state] || e.state : "";
+    mode.textContent = e ? stateLabel(e.state) : "";
     const target = want ?? a.temperature;
     if (c.show_current_as_primary) {
       big.textContent = temp(a.current_temperature);
-      small.textContent = target != null ? "Alvo " + temp(target) : "";
+      small.textContent = target != null ? t("Target {value}", { value: temp(target) }) : "";
     } else {
       big.textContent = target != null ? temp(target) : temp(a.current_temperature);
-      small.textContent = "Atual " + temp(a.current_temperature);
+      small.textContent = t("Current {value}", { value: temp(a.current_temperature) });
     }
     buttons.style.display = target == null ? "none" : ""; // off, or a low/high range: shortcut: ranges are not adjustable
     el.classList.toggle("zb-off", !e || e.state === "off" || e.state === "unavailable");
@@ -252,7 +253,7 @@ function thermostat(c: any, hass: Hass): Painted {
       shownModes = (a.hvac_modes || []).join();
       modes.innerHTML = "";
       for (const m of a.hvac_modes || []) {
-        const chip = h("div", "zb-chip", m === "off" ? "Desligar" : STATES[m] || m);
+        const chip = h("div", "zb-chip", m === "off" ? t("Turn off") : stateLabel(m));
         focusable(chip, () => hass.callService("climate", "set_hvac_mode", { hvac_mode: m }, { entity_id: id }));
         modes.appendChild(chip);
         modeChips[m] = chip;
@@ -279,7 +280,7 @@ function historyOf(hass: Hass, ids: string[], hours: number, every: number, done
   return () => {
     if (Date.now() - at < every) return;
     at = Date.now();
-    hass.history(ids, hours).then(done, (e) => console.log("histórico falhou", JSON.stringify(e)));
+    hass.history(ids, hours).then(done, (e) => console.log("history failed", JSON.stringify(e)));
   };
 }
 
@@ -406,7 +407,7 @@ function historyGraph(c: any, hass: Hass): Painted {
       row.appendChild(h("div", "zb-state", entityName(hass, r.entity, r.name)));
       const bar = h("div", "zb-timeline-bar");
       for (const g of segments(hist[r.entity] || [], start, end)) {
-        const seg = h("div", "", g.to - g.from > 0.12 ? STATES[g.s] || g.s : "");
+        const seg = h("div", "", g.to - g.from > 0.12 ? stateLabel(g.s) : "");
         seg.style.left = g.from * 100 + "%";
         seg.style.width = (g.to - g.from) * 100 + "%";
         seg.style.backgroundColor = stateColorOf(g.s);
@@ -534,7 +535,7 @@ function cameraCard(c: any, hass: Hass): Painted {
 }
 
 function unsupported(c: any): Painted {
-  return { el: h("div", "zb-card zb-unsupported", "Card não suportado: " + (c.type || "?")), update() {} };
+  return { el: h("div", "zb-card zb-unsupported", t("Card not supported: {type}", { type: c.type || "?" })), update() {} };
 }
 
 function card(c: any, hass: Hass): Painted {

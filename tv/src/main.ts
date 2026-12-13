@@ -5,6 +5,9 @@ import { connect, makeHass } from "./ha";
 import { normalizeUrl, Pairing, probe, scan, showCode, startPairing } from "./link";
 import { focusEl, focusFirst, listen } from "./nav";
 import { deviceId, exitApp, tvIp } from "./tv";
+import { setLanguage, t } from "../../core/src/i18n.ts";
+
+setLanguage(navigator.language);
 
 const store = {
   get ha() { return localStorage.getItem("zb_ha_url") || ""; },
@@ -63,7 +66,7 @@ function btn(parent: HTMLElement, text: string, onOk: () => void): HTMLElement {
   return b;
 }
 
-/** HA's "Tem certeza?" on the TV. Focus starts on "Não"; Back also says no. */
+/** HA's "Are you sure?" on the TV. Focus starts on "No"; Back also says no. */
 function confirmBox(text: string): Promise<boolean> {
   return new Promise((ok) => {
     const prevBack = onBack;
@@ -77,8 +80,8 @@ function confirmBox(text: string): Promise<boolean> {
       if (prevFocus) prevFocus.focus();
       ok(yes);
     };
-    btn(box, "Sim", () => done(true));
-    btn(box, "Não", () => done(false)).focus();
+    btn(box, t("Yes"), () => done(true));
+    btn(box, t("No"), () => done(false)).focus();
     onBack = () => done(false);
   });
 }
@@ -86,10 +89,10 @@ function confirmBox(text: string): Promise<boolean> {
 // 1. Find HA: scan the network, or the user types the address once.
 async function findScreen() {
   onBack = exitApp;
-  const box = message("Zen Board", "Procurando o Home Assistant na rede…");
+  const box = message("Zen Board", t("Looking for Home Assistant on the network…"));
   const progress = el("div", "zb-small", "", box);
   const list = el("div", "", undefined, box);
-  el("div", "zb-small", "Ou digite o endereço do Home Assistant (ex.: 192.168.0.10):", box);
+  el("div", "zb-small", t("Or type the Home Assistant address (e.g. 192.168.0.10):"), box);
   const input = el("input", "zb-input", undefined, box) as HTMLInputElement;
   input.setAttribute("data-focus", "");
   input.placeholder = "192.168.0.10";
@@ -98,24 +101,24 @@ async function findScreen() {
     if (url) tryAddress(url);
   };
   input.addEventListener("keydown", (e) => (e.keyCode === 13 || e.keyCode === 65376) && go()); // 65376: Done on the TV keyboard
-  btn(box, "Conectar", go);
-  const found = await scan(await tvIp(), (d, t) => (progress.textContent = d + " de " + t + " endereços"));
+  btn(box, t("Connect"), go);
+  const found = await scan(await tvIp(), (d, n) => (progress.textContent = t("{done} of {total} addresses", { done: d, total: n })));
   if (!document.body.contains(box)) return; // user moved on
-  progress.textContent = found.length ? "Encontrado:" : "Não achei o Home Assistant com o Zen Board instalado.";
+  progress.textContent = found.length ? t("Found:") : t("Could not find a Home Assistant with Zen Board installed.");
   if (found.length === 1 && !input.value) return tryAddress(found[0]);
   for (const u of found) btn(list, u.replace(/^https?:\/\//, ""), () => tryAddress(u));
   focusFirst();
 }
 
 async function tryAddress(url: string) {
-  message("Zen Board", "Conectando a " + url + "…");
+  message("Zen Board", t("Connecting to {url}…", { url }));
   if (await probe(url, 5000)) {
     store.ha = url;
     return pairScreen();
   }
-  const box = message("Zen Board", "Não achei a integração Zen Board em " + url + ".", "Confira o endereço e se a integração Zen Board está instalada no Home Assistant.");
-  btn(box, "Tentar de novo", () => tryAddress(url));
-  btn(box, "Outro endereço", findScreen);
+  const box = message("Zen Board", t("Could not find the Zen Board integration at {url}.", { url }), t("Check the address and that the Zen Board integration is installed in Home Assistant."));
+  btn(box, t("Try again"), () => tryAddress(url));
+  btn(box, t("Another address"), findScreen);
   focusFirst();
   onBack = findScreen;
 }
@@ -130,20 +133,20 @@ async function pairScreen() {
     findScreen();
   };
   onBack = back;
-  message("Zen Board", "Pedindo um código ao Home Assistant…");
+  message("Zen Board", t("Asking Home Assistant for a code…"));
   try {
     pairing = await startPairing(ha, deviceId());
   } catch (e) {
-    const box = message("Zen Board", "Não consegui um código: " + (e as Error).message, "Tento de novo em 10 segundos.");
-    btn(box, "Outro endereço", back);
+    const box = message("Zen Board", t("Could not get a code: {error}", { error: (e as Error).message }), t("Trying again in 10 seconds."));
+    btn(box, t("Another address"), back);
     focusFirst();
     const t = setTimeout(() => onBack === back && pairScreen(), 10000);
     onBack = () => (clearTimeout(t), back());
     return;
   }
-  const box = message("Linkar esta TV", "No computador, abra o Home Assistant → aba Zen Board → Linkar TV, e digite:");
+  const box = message(t("Link this TV"), t("On the computer, open Home Assistant → Zen Board tab → Link a TV, and type:"));
   el("div", "zb-code", showCode(pairing.code), box);
-  el("div", "zb-small", "Home Assistant em " + ha.replace(/^https?:\/\//, "") + ". Voltar: trocar endereço.", box);
+  el("div", "zb-small", t("Home Assistant at {address}. Back: change the address.", { address: ha.replace(/^https?:\/\//, "") }), box);
   try {
     const r = await pairing.token;
     store.token = r.access_token;
@@ -156,7 +159,7 @@ async function pairScreen() {
 // 3. The dashboard.
 async function dashboard() {
   onBack = exitApp;
-  message("Zen Board", "Conectando ao Home Assistant…");
+  message("Zen Board", t("Connecting to Home Assistant…"));
   let conn: Connection;
   try {
     conn = await connect(store.ha, store.token);
@@ -165,7 +168,7 @@ async function dashboard() {
       store.token = ""; // link undone in the Zen Board tab
       return pairScreen();
     }
-    message("Zen Board", "Erro ao conectar: " + e);
+    message("Zen Board", t("Could not connect: {error}", { error: String(e) }));
     return;
   }
   conn.addEventListener("reconnect-error", (_c, err) => {
@@ -174,7 +177,7 @@ async function dashboard() {
       location.reload();
     }
   });
-  const banner = el("div", "zb-banner", "Sem conexão com o Home Assistant");
+  const banner = el("div", "zb-banner", t("No connection to Home Assistant"));
   conn.addEventListener("disconnected", () => document.body.appendChild(banner));
   conn.addEventListener("ready", () => {
     if (banner.parentNode) banner.parentNode.removeChild(banner);
@@ -196,7 +199,7 @@ async function dashboard() {
     try {
       await draw();
     } catch (e) {
-      message("Zen Board", "Não consegui ler o dashboard: " + JSON.stringify(e));
+      message("Zen Board", t("Could not read the dashboard: {error}", { error: JSON.stringify(e) }));
     }
     loading = false;
   }
@@ -206,7 +209,7 @@ async function dashboard() {
     if (!p.dashboard) {
       painted = undefined;
       hass.watch([]);
-      message(p.name || "Zen Board", "TV linkada!", "Agora crie o dashboard desta TV na aba Zen Board, no computador.");
+      message(p.name || "Zen Board", t("TV linked!"), t("Now create this TV's dashboard in the Zen Board tab, on the computer."));
       return;
     }
     const cfg: any = await conn.sendMessagePromise({ type: "lovelace/config", url_path: p.dashboard });
@@ -216,7 +219,7 @@ async function dashboard() {
     if (!view) {
       painted = undefined;
       hass.watch([]);
-      message(p.name || "Zen Board", "O dashboard " + p.dashboard + " não tem uma view de seções.", "Edite o dashboard no Home Assistant.");
+      message(p.name || "Zen Board", t("The dashboard {dashboard} has no sections view.", { dashboard: p.dashboard }), t("Edit the dashboard in Home Assistant."));
       return;
     }
     // Same math as the TV view in the editor: TV size in CSS px = resolution / zoom, safe area inside it.

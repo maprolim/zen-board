@@ -17,7 +17,7 @@ ws.onmessage = (m) => {
   const msg = JSON.parse(m.data);
   if (msg.method === "Runtime.consoleAPICalled")
     console.log("tv:", msg.params.args.map((a) => a.value ?? a.description ?? a.type).join(" "));
-  if (msg.method === "Runtime.exceptionThrown") console.log("tv ERRO:", JSON.stringify(msg.params.exceptionDetails).slice(0, 800));
+  if (msg.method === "Runtime.exceptionThrown") console.log("tv ERROR:", JSON.stringify(msg.params.exceptionDetails).slice(0, 800));
   pending.get(msg.id)?.(msg);
 };
 const send = (method, params = {}) =>
@@ -28,7 +28,7 @@ const send = (method, params = {}) =>
   });
 const evaluate = async (expression) => {
   const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  return r.result?.exceptionDetails ? "ERRO " + JSON.stringify(r.result.exceptionDetails).slice(0, 800) : r.result?.result?.value;
+  return r.result?.exceptionDetails ? "ERROR " + JSON.stringify(r.result.exceptionDetails).slice(0, 800) : r.result?.result?.value;
 };
 const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
 await new Promise((ok) => (ws.onopen = ok));
@@ -37,7 +37,7 @@ if (cmd === "push") {
   execSync("node build.mjs --dev", { stdio: "inherit" });
   const code = readFileSync("app/main.js", "utf8");
   await send("Runtime.enable");
-  console.log(await evaluate(`localStorage.setItem("zb_dev", ${JSON.stringify(code)}); setTimeout(() => location.reload(), 50); "enviado"`));
+  console.log(await evaluate(`localStorage.setItem("zb_dev", ${JSON.stringify(code)}); setTimeout(() => location.reload(), 50); "pushed"`));
   await wait(Number(args[0] || 6));
 } else if (cmd === "unpush") {
   console.log(await evaluate(`localStorage.removeItem("zb_dev"); location.reload(); "ok"`));

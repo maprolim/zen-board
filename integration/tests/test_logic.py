@@ -18,7 +18,7 @@ def test_code_shape():
 
 def test_full_link_round_trip():
     pr = L.Pairing()
-    p = pr.start("10.0.0.5", "duid1", "Sala", {}, now=0)
+    p = pr.start("10.0.0.5", "duid1", "Living room", {}, now=0)
     assert pr.poll(p.pair_id, p.secret, now=1)["status"] == "pending"
     assert pr.poll(p.pair_id, "wrong", now=1) == {"status": "expired"}
     got = pr.claim(p.code.lower()[:3] + "-" + p.code[3:], now=2)
@@ -92,7 +92,7 @@ def test_effective_profile_and_overrides():
 
 
 def test_slugs():
-    assert L.slugify("Sala de Estar") == "sala_de_estar"
-    assert L.slugify("Quarto ção!") == "quarto_cao"
+    assert L.slugify("Living Room") == "living_room"
+    assert L.slugify("Crème Brûlée!") == "creme_brulee"  # lang-ok: accents on purpose
     assert L.slugify("***") == "tv"
-    assert L.unique_slug("Sala", {"sala", "sala_2"}) == "sala_3"
+    assert L.unique_slug("Den", {"den", "den_2"}) == "den_3"

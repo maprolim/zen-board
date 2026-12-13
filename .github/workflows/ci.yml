@@ -7,8 +7,15 @@ on:
   workflow_dispatch:
 
 jobs:
+  english:
+    name: English only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_english.py
+
   tv:
-    name: TV e núcleo (tsc, testes, .wgt)
+    name: TV and core (tsc, tests, .wgt)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,7 +39,7 @@ jobs:
           path: tv/zenboard-tv-unsigned.wgt
 
   integration:
-    name: Integração (pytest com HA)
+    name: Integration (pytest with HA)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +50,7 @@ jobs:
           cache-dependency-path: integration/requirements-test.txt
       - run: pip install -r integration/requirements-test.txt
       # Tests skip installing integration requirements; the frontend dependency needs its package.
-      - name: Requisitos do frontend do HA
+      - name: HA frontend requirements
         run: |
           pip install $(python -c "import json,pathlib,homeassistant.components.frontend as f; print(' '.join(json.loads((pathlib.Path(f.__file__).parent/'manifest.json').read_text())['requirements']))")
       - run: python -m pytest -v integration/tests
@@ -55,13 +62,13 @@ jobs:
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
-    name: Validação do HACS
+    name: HACS validation
     runs-on: ubuntu-latest
-    # The HACS action only validates public repositories; turns on by itself when the repo goes public (onda 5).
+    # The HACS action only validates public repositories.
     if: ${{ !github.event.repository.private }}
     steps:
       - uses: hacs/action@main
         with:
           category: integration
-          # brands: needs a PR to home-assistant/brands (onda 5).
+          # brands: needs a PR to home-assistant/brands (wave 5).
           ignore: brands

@@ -2,9 +2,9 @@
 // The native view keeps add/edit/drag/delete; Zen Board only adds the frame and the warnings.
 import { checkView } from "./zenboard-check.js";
 
-// Same fake profile as the integration's PROFILES["sala"].
+// Same fake profile as the integration's PROFILES["living_room"].
 const FAKE_PROFILE = {
-  name: "Sala (QN55Q80R, fictícia, sem integração)",
+  name: "Living room (QN55Q80R, fake, no integration)",
   resolution: [1920, 1080], zoom: 1.0, safe_area: 0.05, chromium: 63, max_live_video: 1,
   cards: ["heading", "tile", "entities", "button", "glance", "grid", "thermostat", "picture-entity", "markdown"],
 };
@@ -65,10 +65,10 @@ class ZenboardTvView extends HTMLElement {
     if (!this._hass || this._profileFor === this._config?.zenboard?.tv) return;
     this._profileFor = this._config?.zenboard?.tv;
     try {
-      this._profile = await this._hass.callWS({ type: "zenboard/profile", tv: this._profileFor || "sala" });
+      this._profile = await this._hass.callWS({ type: "zenboard/profile", tv: this._profileFor || "living_room" });
     } catch (e) {
       // shortcut: without the integration installed (frontend-only test) use the fake profile.
-      console.warn("zenboard: perfil via WS indisponível, usando o fictício", e);
+      console.warn("zenboard: profile over WS unavailable, using the fake one", e);
       this._profile = FAKE_PROFILE;
     }
     this._layout();
@@ -121,8 +121,8 @@ class ZenboardTvView extends HTMLElement {
     if (!p || !view) return;
     const warnings = checkView(view, p);
     this.shadowRoot.querySelector(".warn").textContent = warnings.length
-      ? `⚠ ${warnings.length} card(s) não aparecem na TV: ` +
-        warnings.map((w) => `seção ${w.section + 1}, card ${w.card + 1}: ${w.reason}`).join("; ")
+      ? `⚠ ${warnings.length} card(s) do not show on the TV: ` +
+        warnings.map((w) => `section ${w.section + 1}, card ${w.card + 1}: ${w.reason}`).join("; ")
       : "";
     const bad = new Set(warnings.map((w) => `${w.section}:${w.card}`));
     (this._props.sections || []).forEach((sec, s) =>

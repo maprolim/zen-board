@@ -1,4 +1,4 @@
-# dependências e builds
+# dependencies and builds
 node_modules/
 dist/
 build/
@@ -7,7 +7,7 @@ __pycache__/
 *.pyc
 .venv/
 
-# segredos: certificados Samsung/Tizen, tokens, configs locais
+# secrets: Samsung/Tizen certificates, tokens, local configs
 *.p12
 *.pfx
 author.xml
@@ -21,15 +21,15 @@ secrets.yaml
 .sign/
 .buildResult/
 
-# sistema
+# system
 .DS_Store
 Thumbs.db
 .pytest_cache/
 
-# builds do monorepo
+# monorepo builds
 coverage/
 
-# segredos locais das sessões
+# local secrets from work sessions
 config.local.json
 *.pem
 .sdbkey*
