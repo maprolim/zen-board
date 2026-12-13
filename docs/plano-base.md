@@ -40,76 +40,90 @@ Fora do foco: HA em Docker comum ou Core (sem add-ons). Para eles, instalação 
 4. "Desenhar dashboard" abre o editor nativo no dashboard daquela TV, com a moldura da TV.
 5. A TV mostra o dashboard e atualiza ao vivo quando ele muda.
 
-## 5. Níveis de entrega
+## 5. Estado atual (2026-12-13)
 
-### MVP (prova de que funciona, só na TV do autor)
-- Zen Board TV instalado à mão (Tizen Studio), conecta no HA, desenha um dashboard *sections* com `tile`, `entities`, `button`, `heading`, estado ao vivo, navegação pelo direcional.
-- Integração com aba Zen Board: link por código, perfil da TV salvo, cria e escolhe o dashboard da TV.
-- Zoom e proporção aplicados a partir do perfil.
+**O MVP funciona na TV de verdade, de ponta a ponta**, e foi além do escopo. O código ainda está em três branches,
+não mesclados em `main`:
+
+| Branch | O que tem | Relatório |
+|---|---|---|
+| `claude/integracao-mvp-fcec18` | `integration/`: aba Zen Board, link por código, um usuário do HA por TV (sem admin, só rede local), perfil com sobrescritas (proporção, zoom, borda), dashboard `zenboard-<id>`, WS `zenboard/profile`, desfazer o link | `docs/protocolo-link.md` |
+| `claude/tv-mvp-4f4224` | `core/` (desenhista de cards) e `tv/` (app Tizen): acha o HA na rede, link por código, layout igual ao da `sections`, ao vivo, direcional, segurança do OK | `docs/tv-mvp.md` |
+| `claude/xenodochial-northcutt-20477d` | O anterior mais os cards `thermostat`, `history-graph`, `picture-elements`, câmera (MJPEG) e `mini-graph` | `docs/tv-mvp.md` |
+
+Já provado: view de TV no editor nativo (`docs/spike-editor.md`), instalação pelo caminho Samstream em ~2 s
+(`docs/spike-tv.md`), tela lógica 1920×1080, WebSocket rápido, MJPEG das câmeras. Cards na TV hoje: `tile`, `entities`,
+`button`, `heading`, `glance`, pilhas, `grid`, `thermostat`, `history-graph`, `picture-elements`, câmera e `mini-graph`.
+
+## 6. Níveis de entrega
+
+### MVP: **feito**
 
 ### v1 (must-have para distribuir)
-- View de TV no editor nativo (moldura, zoom, borda segura).
-- Regras de capacidade e avisos de compatibilidade.
-- Mais cards: `glance`, `grid`, `thermostat`, `picture-entity` com câmera (AVPlay).
-- Add-on instalador e descoberta de TVs na rede.
-- Reconexão robusta, token guardado com segurança, desfazer o link.
-- Documentação de instalação; repositório público; integração instalável pelo HACS.
+Feito: view de TV, avisos de compatibilidade, cards principais, desfazer o link.
+Falta:
+- Editor: menu ⋮ do card fora do lugar dentro da moldura; a view e a TV se atualizarem sozinhas quando o perfil muda.
+- Aba: renomear a TV, mostrar se está conectada, texto errado após relinkar, endpoint sem login só para a rede local.
+- TV: token guardado com segurança, reconexão robusta, ícone do app, câmera fora da tela parar de tocar.
+- **Add-on instalador** (caminho Samstream) e descoberta de TVs, incluindo a emissão do certificado.
+- Distribuição: repositório público, licença, integração instalável pelo HACS, documentação, aviso de não afiliação,
+  e-mail à Open Home Foundation, revisar prints que mostram o HA do autor.
 
 ### Nice-to-have
+- **Campainha** (HA liga a TV e mostra o interfone) e ações para automação (`zenboard.show_camera`, trocar dashboard).
 - Teclas do controle configuráveis (ex.: vermelho abre câmeras).
-- Ações para automação (`hat.show_camera`, trocar dashboard) e a **campainha** (liga a TV e mostra o interfone).
-- Vários dashboards por TV, troca pelo controle.
-- Espelho ao vivo enquanto edita, com destaque na TV.
+- Vários dashboards por TV, troca pelo controle; tela de detalhes (`more-info`) na TV.
+- Câmera fluida: AVPlay com o RTSP do go2rtc (expor a porta 8554 do Frigate).
+- Mais detalhes de cards: linhas especiais do `entities`, `visibility`, badges, `features` do tile.
 - Loja Samsung.
-- Câmera fluida: AVPlay tocando o RTSP do go2rtc (expor a porta 8554 do add-on Frigate). Hoje o caminho sem porta é o MJPEG do HA (`camera_proxy_stream`), que funciona mas com poucos quadros por segundo. Ver `docs/spike-tv.md`.
 
-## 6. Pendências a verificar
+## 7. Pendências a verificar
 
-| Pendência | Onde se resolve |
+| Pendência | Situação |
 |---|---|
-| ~~Resolução lógica~~: 1920×1080, dpr 1 no painel 4K; `productinfo` falha, usar `systeminfo` (ver `docs/spike-tv.md`) | Feito |
-| Vídeo: AVPlay toca HLS-TS e **recusa o HLS fMP4 do HA**; hls.js não tocou; **MJPEG do HA funciona** (poucos fps). Fluido exige go2rtc com porta exposta | Feito (fluido no nice-to-have) |
-| Instalar pelo caminho Samstream: **funciona** com o mesmo `.p12` do Tizen Studio (assina em 0,14 s, instala em ~3 s). Falta emitir o certificado pelo fluxo dele | Feito (emissão no add-on) |
+| A TV liga pela rede? | Pelo HA no Wi-Fi **não ligou**. Pesquisa (`docs/pesquisa-rede-tv.md`): recomendação provisória **cabo + IP fixo + "Ligar com dispositivo móvel"**; o teste prático na TV decide. Bloqueia a campainha |
 | Teclas enviadas pelo HA (`remote.send_command`) não chegam ao app | Antes das teclas configuráveis |
-| A TV liga pela rede? Pelo HA (`media_player.turn_on`, Wi-Fi) **não ligou** | Antes da campainha |
-| View personalizada no editor nativo: editar cards e arrastar e soltar funcionam? | **Verificada** (`docs/spike-editor.md`). A view `custom:zenboard-tv-view` embrulha a `sections` nativa: adicionar, editar, arrastar (dentro e entre seções) e apagar funcionam; cards ficam dentro da borda segura; avisos ao vivo (faixa + contorno) funcionam. **Falta**: menus ⋮ do card ficam fora do lugar por causa da escala (consertar na sessão G); rodar a integração Python (aba, perfil por WS, criar dashboard pela aba) |
-| Certificado: **1 ano**, distribuidor preso ao DUID da TV (medido). Ainda: dá para assinar e instalar a partir de um add-on? | **Pesquisada** (`docs/pesquisa-distribuicao.md`). Validade ~1 ano (não oficial). Assinar e instalar a partir de add-on é viável (Samstream faz), com um login Samsung único no navegador. **Falta testar**: o que acontece ao app quando o certificado expira; limite de DUIDs (relatos de 10 ou 50). Fechar no spike TV |
-| Loja Samsung para pessoa física no Brasil; uso da marca "Home Assistant" no nome | **Pesquisada.** Loja: conta "Individual" existe, mas vendedor público só publica nos EUA; Brasil exige contrato de Partner; risco com servidor local. Adiada. Marca: sem política de nomes publicada; evitar "Home Assistant"/logo no nome, nome escolhido: "Zen Board" (sem "Home Assistant" no nome) + aviso de não afiliação. **Falta**: e-mail à Open Home Foundation antes de publicar |
-| Ferramentas comunitárias de instalação em Tizen | **Pesquisada.** Todas exigem modo desenvolvedor + certificado Samsung. Samstream (HA, Apache-2.0) é o melhor modelo; decidir se reaproveita `aiosamstream` ou usa a CLI do Tizen no add-on (onda 3, sessão I) |
+| O que acontece com o app quando o certificado expira (13/12/2027) | Observar; o add-on deve reinstalar com certificado novo |
+| Limite de DUIDs por certificado (relatos de 10 ou 50) | Antes do add-on instalar em várias TVs |
+| Emitir o certificado Samsung sem o Tizen Studio (fluxo do Samstream) | No add-on |
+| `homeassistant.local` (mDNS) na TV | Não testado; a varredura por IP funciona |
+| Marca: e-mail à Open Home Foundation | Antes de publicar |
 
-## 7. Como o trabalho é dividido
+Resolvidas (detalhes nos relatórios): resolução lógica, vídeo, caminho Samstream, view no editor, loja (adiada),
+ferramentas de instalação, CORS do link.
 
-Esta sessão cuida só do planejamento base. Cada trabalho abaixo roda na sua própria sessão.
+## 8. Próximas ondas
 
-### Onda 1: tirar os riscos (em paralelo)
+Esta sessão cuida só do planejamento base. Cada trabalho abaixo roda na sua própria sessão. As sessões fazem as
+perguntas na própria conversa.
 
-| Sessão | Faz | Depende do autor? | Esforço |
-|---|---|---|---|
-| **A. Spike TV** | Tizen Studio, certificado, "Olá" na TV pela rede; mede o perfil real; testa teclas, WebSocket do HA e AVPlay com uma câmera do Frigate. Pasta `spikes/tv/`. | **Sim**: ir à TV uma vez (modo desenvolvedor com o IP do PC), login na conta Samsung, olhar a tela. | 2 a 4 h do autor |
-| **B. Spike editor** | View personalizada com moldura de TV, verificar o que o editor nativo permite (editar card, arrastar, avisos). Pasta `spikes/editor/`. **Feito** (`docs/spike-editor.md`): testado no HA de produção com autorização do autor (o PC não aguenta Docker). | Fez o teste de arraste com mouse | 1 dia |
-| **C. Pesquisa** | Certificado, loja, marca, ferramentas de instalação, assinatura pelo add-on. Escreve `docs/pesquisa-distribuicao.md`. | Não | 2 a 3 h |
+### Onda 3: consolidar (primeiro, sozinha)
+- **K. Juntar e organizar.** Mesclar os três branches em `main` (decisão do autor), monorepo (`core/`, `tv/`,
+  `integration/`, `addon/`, `docs/`) e **CI no GitHub Actions** rodando `tsc`, os testes do núcleo e o pytest da
+  integração com o HA atual. O CI tira os testes pesados do PC do autor. Precisa do repositório no GitHub.
 
-### Onda 2: MVP (depois da onda 1)
-- **D. Repositório**: `git init`, estrutura do monorepo (`tv/`, `core/`, `integration/`, `addon/`, `docs/`), build esbuild `chrome63`. Precisa do autor para decidir nome e visibilidade no GitHub.
-- **E. Núcleo + Zen Board TV MVP** (usa A).
-- **F. Integração MVP** (usa B): aba, link por código, perfil, dashboard por TV.
-E e F em paralelo, cada uma em seu worktree. Esforço: 1 a 2 semanas de noites.
+### Onda 4: v1 (em paralelo, depois da K)
+| Sessão | Faz | Pastas |
+|---|---|---|
+| **G. Editor e aba** | Menu ⋮, perfil ao vivo (evento da integração + view e TV atualizando sozinhas), renomear, status conectado, endpoint só LAN | `integration/` |
+| **I. Add-on instalador** | Add-on do HA OS com o caminho Samstream: emitir certificado (login Samsung uma vez no navegador), assinar, instalar e atualizar o app; API para a aba listar TVs | `addon/` |
+| **T. TV robusta** | Token seguro, reconexão, ícone, câmera fora da tela, sinal de conectado para a aba | `core/`, `tv/` |
 
-### Onda 3: v1
-- **G.** View de TV e avisos de compatibilidade.
-- **H.** Cards de câmera com AVPlay e mais cards.
-- **I.** Add-on instalador e descoberta.
-- **J.** Distribuição (HACS, docs, repositório público).
+Depois de G e I: a aba ganha "Instalar na TV" usando a API do add-on.
 
-### Onda 4: nice-to-have
-Campainha, teclas configuráveis, vários dashboards, loja.
+### Onda 5: distribuir
+- **J.** Repositório público, licença, HACS, documentação, aviso de não afiliação, e-mail à OHF.
 
-## 8. O que depende do autor
+### Onda 6: nice-to-have
+Campainha (depois do teste de rede), teclas configuráveis, vários dashboards, câmera fluida, loja.
 
-- Uma ida à TV com o controle (modo desenvolvedor, IP do PC). Ideal: IP fixo para o PC e para a TV.
-- Login na conta Samsung no Tizen Studio (credencial é sempre do autor).
-- Criar o token de acesso do HA quando um teste precisar (nunca colar em chat).
-- Olhar a TV quando um teste pedir (talvez dispense: o DevTools remoto pode tirar print do app, a verificar).
-- Decisões: nome e visibilidade do repositório, licença.
+## 9. O que depende do autor
 
-Todo o resto (código, testes no PC, HA de teste, pesquisa) as sessões fazem sozinhas.
+- **Agora:** fazer o teste de rede da TV (sessão de pesquisa de rede); decidir nome, visibilidade e licença do
+  repositório no GitHub (sugestão: `zen-board`, Apache-2.0, como o Samstream); autorizar a mesclagem dos branches.
+- IP fixo para o PC e para a TV (reserva de DHCP no MikroTik).
+- Senhas dos certificados, sempre digitadas por ele num terminal; login na conta Samsung.
+- Apagar o token de teste do spike da TV no HA.
+- Olhar a TV quando um teste pedir.
+
+Todo o resto (código, testes, HA de produção com autorização, pesquisa) as sessões fazem sozinhas.
