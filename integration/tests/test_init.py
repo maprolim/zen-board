@@ -28,7 +28,7 @@ async def _link(client, ws):
     assert resp.status == 200
     pair = await resp.json()
     assert pair["protocol"] == 1
-    await ws.send_json({"id": 100, "type": "zenboard/link", "code": pair["code"]})
+    await ws.send_json({"id": 1, "type": "zenboard/link", "code": pair["code"]})
     assert (await ws.receive_json())["success"]
     resp = await client.post("/api/zenboard/pair/status", json={"pair_id": pair["pair_id"], "secret": pair["secret"]})
     status = await resp.json()
@@ -83,21 +83,21 @@ async def test_live_profile_rename_and_connected(hass, hass_client_no_auth, hass
     admin = await hass_ws_client(hass)
     tv_id, token = await _link(await hass_client_no_auth(), admin)
 
-    await admin.send_json({"id": 1, "type": "zenboard/profile/subscribe", "tv": tv_id})
-    (first,) = await _events(admin, 1, 1)
+    await admin.send_json({"id": 2, "type": "zenboard/profile/subscribe", "tv": tv_id})
+    (first,) = await _events(admin, 2, 1)
     assert first["protocol"] == 1 and first["fill_width"] is True and first["connected"] is False
 
     tv = await hass_ws_client(hass, access_token=token)
     await tv.send_json({"id": 1, "type": "zenboard/profile/subscribe"})  # the TV app itself, no `tv`
     assert (await _events(tv, 1, 1))[0]["connected"] is True
-    assert (await _events(admin, 1, 1))[0]["connected"] is True
-    await admin.send_json({"id": 2, "type": "zenboard/tvs"})
+    assert (await _events(admin, 2, 1))[0]["connected"] is True
+    await admin.send_json({"id": 3, "type": "zenboard/tvs"})
     async with asyncio.timeout(5):
-        while (msg := await admin.receive_json())["id"] != 2:
+        while (msg := await admin.receive_json())["id"] != 3:
             pass
     assert msg["result"][0]["connected"] is True
 
-    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "name": "Den",
+    await admin.send_json({"id": 4, "type": "zenboard/update", "tv": tv_id, "name": "Den",
                            "overrides": {"fill_width": False}})
     (ev,) = await _events(tv, 1, 1)
     assert ev["name"] == "Den" and ev["fill_width"] is False
@@ -105,7 +105,7 @@ async def test_live_profile_rename_and_connected(hass, hass_client_no_auth, hass
     assert user.name == "Zen Board · Den"
 
     await tv.close()
-    assert (await _events(admin, 1, 2))[-1]["connected"] is False  # the update event, then the drop
+    assert (await _events(admin, 2, 2))[-1]["connected"] is False  # the update event, then the drop
 
 
 async def test_remove_entry_deletes_tv_users_and_tokens(hass, hass_client_no_auth, hass_ws_client, hass_storage):
