@@ -6,24 +6,37 @@ Outputs: tv/icon.png (Samsung TV, 512x423) and the HA brand icons (square badge,
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-BG, TILE, LIT = "#12343B", "#E6F2EF", "#FAC775"
-# Tiles as in the SVG: (x, y, w, h, color), group box 136..376 x 91..331, corner radius 24.
-TILES = [(0, 0, 110, 240, TILE), (130, 0, 110, 110, TILE), (130, 130, 110, 110, LIT)]
-SS = 4  # supersampling for smooth corners
+BLUE, WHITE = "#18BCF2", "#F2F4F9"
+HOUSE = [(256, 70), (400, 184), (400, 340), (112, 340), (112, 184)]  # outline drawn 24 px wide, round joins
+RECTS = [  # x, y, w, h, radius, color, in SVG order
+    (166, 194, 180, 112, 16, BLUE),  # TV screen
+    (244, 304, 24, 14, 0, BLUE),  # neck
+    (212, 316, 88, 12, 6, BLUE),  # base
+    (180, 208, 58, 84, 8, WHITE),  # dashboard tiles
+    (250, 208, 82, 36, 8, WHITE),
+    (250, 256, 82, 36, 8, WHITE),
+]
+CENTER = (256, 205)  # middle of the mark
+SS = 4  # supersampling for smooth edges
 ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "integration/custom_components/zenboard/brand"
 
 
-def draw(w, h, ox, oy, scale, badge_radius=None):
+def draw(w, h, scale, badge_radius=None):
+    k = scale * SS
+    cx, cy = w * SS / 2, h * SS / 2
+    pt = lambda x, y: (cx + (x - CENTER[0]) * k, cy + (y - CENTER[1]) * k)
     img = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     if badge_radius is None:
-        d.rectangle((0, 0, w * SS, h * SS), fill=BG)
+        d.rectangle((0, 0, w * SS, h * SS), fill=BLUE)
     else:
-        d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=badge_radius * SS, fill=BG)
-    for x, y, tw, th, color in TILES:
-        x0, y0 = (ox + x * scale) * SS, (oy + y * scale) * SS
-        d.rounded_rectangle((x0, y0, x0 + tw * scale * SS, y0 + th * scale * SS), radius=24 * scale * SS, fill=color)
+        d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=badge_radius * SS, fill=BLUE)
+    house = [pt(*p) for p in HOUSE]
+    d.polygon(house, fill=WHITE)
+    d.line(house + house[:2], fill=WHITE, width=round(24 * k), joint="curve")
+    for x, y, rw, rh, r, color in RECTS:
+        d.rounded_rectangle((*pt(x, y), *pt(x + rw, y + rh)), radius=r * k, fill=color)
     return img.resize((w, h), Image.LANCZOS)
 
 
@@ -33,7 +46,7 @@ def save(img, path):
     print(path.relative_to(ROOT), img.size, path.stat().st_size, "bytes")
 
 
-save(draw(512, 423, 136, 91, 1).convert("RGB"), ROOT / "tv/icon.png")
-badge = draw(512, 512, 106, 106, 300 / 240, badge_radius=112)  # tiles 300 px wide, centered
+save(draw(512, 423, 1).convert("RGB"), ROOT / "tv/icon.png")
+badge = draw(512, 512, 1.25, badge_radius=112)
 save(badge, BRAND / "icon@2x.png")
 save(badge.resize((256, 256), Image.LANCZOS), BRAND / "icon.png")
