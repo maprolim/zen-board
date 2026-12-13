@@ -1,0 +1,74 @@
+name: Release
+
+# Push a tag like v0.2.0 (or v0.2.0-beta.1 for a pre-release) to publish:
+#   zenboard.zip     the integration, for HACS
+#   zenboard-tv.wgt  the unsigned TV app, which the installer add-on signs per TV
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
+          if ! [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH[-suffix]"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Tizen only takes numeric versions: a pre-release installs as its base version.
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [ "$version" != "$base" ]; then echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+
+      - name: Build the TV app
+        working-directory: tv
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BASE: ${{ steps.version.outputs.base }}
+        run: |
+          mkdir dist
+          python3 - <<'PY'
+          import json, os, re, pathlib
+          config = pathlib.Path("tv/app/config.xml")
+          text, n = re.subn(r'(<widget\b[^>]*?\sversion=")[^"]*', r"\g<1>" + os.environ["BASE"], config.read_text())
+          assert n == 1, "no widget version in config.xml"
+          config.write_text(text)
+          manifest = pathlib.Path("custom_components/zenboard/manifest.json")
+          data = json.loads(manifest.read_text())
+          data["version"] = os.environ["VERSION"]
+          manifest.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+          (cd tv/app && zip -X -r ../../dist/zenboard-tv.wgt .)
+          (cd custom_components/zenboard && zip -X -r ../../dist/zenboard.zip . -x '__pycache__/*')
+          (cd dist && sha256sum * > SHA256SUMS)
+          unzip -p dist/zenboard-tv.wgt config.xml | grep -o '<widget[^>]*'
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "Zen Board ${{ steps.version.outputs.version }}"
+          --generate-notes ${{ steps.version.outputs.prerelease }}
