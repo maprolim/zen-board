@@ -38,6 +38,12 @@ quando o tipo é reconhecido, a TV troca pelo nosso desenho. A lista vai no perf
 | `custom:advanced-camera-card` (e o nome antigo `custom:frigate-card`) | Uma câmera por vez, com os nomes das câmeras em botões embaixo; OK troca. Vídeo é o MJPEG do HA (`/api/camera_proxy_stream/<câmera>?token=<access_token>`). No máximo `max_live_video` câmeras ao vivo na tela (perfil; hoje 1): a câmera escolhida por último fica ao vivo, as outras mostram uma foto a cada 10 s. Queda do vídeo: tenta de novo em 3 s com token novo. Do resto da configuração do card (`live`, `view`, menus, gravações do Frigate), nada é usado |
 | `custom:mini-graph-card` | Ícone, nome, valor ao vivo e o gráfico (linha, ou barras com `show.graph: bar`) da **primeira** entidade, em `hours_to_show × points_per_hour` pontos (média ponderada no tempo) |
 
+Teste na TV com o dashboard real (`zenboard-tv-sala`): nenhum "Card não suportado"; câmera Muro 1 ao vivo (1280 px), troca para
+Interfone pelos botões com uma única transmissão aberta; os centros dos ícones da planta medidos na tela batem com o `left`/`top`
+configurado; OK no ícone da Luz Sala Mesa acendeu e apagou a luz (confirmado no HA); o direcional anda pela planta e rola até a
+segunda; termostatos, mini-graph (60 barras, 1 h) e histórico (linha + 3 faixas) ao vivo. Memória JS do app: ~10 MB.
+Nomes em objeto (`{type: entity}`) e estados de `enum` (fase da lua) aparecem crus, como no resto do MVP.
+
 Histórico: `history/history_during_period` pelo WebSocket, `minimal_response` e sem atributos, só das entidades do card na tela.
 A TV pede de novo quando um estado da tela muda e o último pedido é mais velho que um ponto do gráfico (mínimo 1 min). Sem timers.
 
