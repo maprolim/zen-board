@@ -1,4 +1,14 @@
+from pathlib import Path
+
 import pytest
+
+try:
+    # The test plugin imports its own `custom_components` package first; HA looks for ours inside it.
+    import custom_components
+
+    custom_components.__path__.insert(0, str(Path(__file__).parents[2] / "custom_components"))
+except ImportError:
+    pass
 
 
 @pytest.fixture(autouse=True)
