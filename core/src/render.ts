@@ -489,14 +489,15 @@ export function setLiveVideo(v: LiveVideo | undefined) {
 
 interface CamCard {
   el: HTMLElement;
-  /** Another card took the live slot: back to snapshots. */
+  /** Another card took the live slot: back to snapshots. Leaves the live list. */
   evict(): void;
   /** Off screen, hidden or app in the background: stop playing, but go live again when it comes back. */
   pause(): void;
   resume(): void;
   seen(visible: boolean): void;
 }
-// Live cameras on screen, oldest first: at most `max_live_video` (profile; ~200 MB free on the TV).
+// Cards holding a live slot, oldest first: at most `max_live_video` (profile; ~200 MB free on the TV).
+// A card keeps its slot while paused (off screen, app hidden) and plays again when it comes back.
 const live: CamCard[] = [];
 // Every camera card painted: a redraw drops the old DOM without telling anyone, so a sweep stops what left the page.
 const cams: CamCard[] = [];
@@ -505,6 +506,7 @@ function sweep() {
   for (const c of cams.slice()) {
     if (document.body.contains(c.el)) continue;
     c.pause();
+    if (live.indexOf(c) >= 0) live.splice(live.indexOf(c), 1);
     cams.splice(cams.indexOf(c), 1);
     if (observer) observer.unobserve(c.el);
   }
@@ -537,7 +539,6 @@ function cameraCard(c: any, hass: Hass): Painted {
   let cur = 0;
   let started = false;
   let snapAt = 0;
-  let want = false; // this card holds (or should hold, once visible again) a live slot
   let visible = true;
   let mjpeg = false;
   let stopVideo: (() => void) | null = null;
@@ -551,9 +552,8 @@ function cameraCard(c: any, hass: Hass): Painted {
     if (mjpeg) img.removeAttribute("src"); // aborts the MJPEG request
     mjpeg = false;
     img.style.visibility = "";
-    const i = live.indexOf(me);
-    if (i >= 0) live.splice(i, 1);
   }
+  const holds = () => live.indexOf(me) >= 0;
   function snapshot() {
     if (!token()) return;
     snapAt = Date.now();
@@ -564,17 +564,24 @@ function cameraCard(c: any, hass: Hass): Painted {
     img.style.visibility = "";
     img.src = hass.url("/api/camera_proxy_stream/" + id() + "?token=" + token());
   }
-  function goLive() {
+  /** Takes a live slot (the oldest holder goes back to snapshots) and plays if on screen. */
+  function claim() {
+    if (hass.maxLive <= 0) return;
+    if (!holds()) {
+      while (live.length >= hass.maxLive) live[0].evict();
+      live.push(me);
+    }
+    play();
+  }
+  function play() {
     halt();
-    if (!visible || hass.maxLive <= 0 || !token()) return;
-    while (live.length >= hass.maxLive) live[0].evict();
-    live.push(me);
+    if (!visible || document.hidden || !holds() || !token()) return;
     const e = hass.states[id()];
     const failed = (why: string) => {
       console.log("camera video failed, MJPEG instead:", id(), why);
       stopVideo = null;
       smoothFails++;
-      if (live.indexOf(me) >= 0) stream();
+      if (holds()) stream();
     };
     // The last snapshot stays under the video until its first frame.
     stopVideo = smooth && smoothFails < 3 ? smooth.play(e, list[cur].go2rtc?.stream, view, () => (smoothFails = 0, (img.style.visibility = "hidden")), failed) : null;
@@ -585,30 +592,29 @@ function cameraCard(c: any, hass: Hass): Painted {
     started = true;
     sweep(); // the cards of the previous drawing leave the live list first
     title.textContent = list[cur].title || entityName(hass, id());
-    if (take || (hass.maxLive > 0 && live.length < hass.maxLive)) want = true;
-    if (!want) {
+    if (!take && !holds() && live.length >= hass.maxLive) {
       halt();
       return snapshot();
     }
     if (!stopVideo) snapshot(); // poster for a new camera
-    goLive();
+    claim();
   }
   const me: CamCard = {
     el,
     evict() {
-      want = false;
+      live.splice(live.indexOf(me), 1);
       halt();
       snapshot();
     },
     pause: halt,
     resume() {
-      if (want && visible && live.indexOf(me) < 0 && !document.hidden) goLive();
+      if (holds() && !stopVideo && !mjpeg) play();
     },
     seen(v) {
       if (v === visible) return;
       visible = v;
       if (!v) return halt();
-      if (want) me.resume();
+      if (holds()) me.resume();
       else if (started && Date.now() - snapAt > 10000) snapshot();
     },
   };
@@ -617,7 +623,7 @@ function cameraCard(c: any, hass: Hass): Painted {
   if (!sweeper) sweeper = setInterval(sweep, 2000) as any;
 
   // The MJPEG drops (HA restart, Frigate): try again with a fresh token while this card is still live.
-  img.addEventListener("error", () => mjpeg && setTimeout(() => mjpeg && live.indexOf(me) >= 0 && document.body.contains(img) && goLive(), 3000));
+  img.addEventListener("error", () => mjpeg && setTimeout(() => mjpeg && holds() && document.body.contains(img) && play(), 3000));
   list.forEach((k: any, i: number) => {
     const chip = h("div", "zb-chip", k.title || entityName(hass, k.camera_entity));
     focusable(chip, () => ((cur = i), (smoothFails = 0), halt(), start(true), paintChips()));
@@ -631,7 +637,7 @@ function cameraCard(c: any, hass: Hass): Painted {
       if (!list.length) return;
       // The first start waits for the drawing to be on the page (renderView paints before it is attached).
       if (!started) setTimeout(() => started || start(false));
-      else if (!want && visible && Date.now() - snapAt > 10000) snapshot(); // not live: snapshot every 10 s
+      else if (!holds() && visible && Date.now() - snapAt > 10000) snapshot(); // not live: snapshot every 10 s
     },
   };
 }
