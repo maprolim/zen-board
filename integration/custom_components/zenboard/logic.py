@@ -1,0 +1,202 @@
+"""Pure Zen Board logic (no Home Assistant imports), so it runs under plain pytest."""
+
+from __future__ import annotations
+
+import re
+import secrets
+import unicodedata
+from dataclasses import dataclass, field
+
+# No 0/O, 1/I/L: the code is read off a TV across the room.
+ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+CODE_LEN = 6
+CODE_TTL = 600  # seconds the TV code is valid
+PICKUP_TTL = 120  # seconds the TV has to fetch its token after the user typed the code
+MAX_PENDING = 20
+MAX_PENDING_PER_IP = 3
+MAX_BAD_CODES = 5  # wrong codes typed in a row before linking is locked
+LOCK_SECONDS = 60
+
+DEFAULT_CARDS = [
+    "heading", "tile", "entities", "button", "glance", "grid",
+    "thermostat", "picture-entity", "markdown",
+]
+DEFAULTS = {
+    "resolution": [1920, 1080],
+    "zoom": 1.0,
+    "safe_area": 0.05,
+    "max_live_video": 1,
+    "cards": DEFAULT_CARDS,
+}
+
+
+class LinkError(Exception):
+    """Reason is a short code the panel translates: bad_code, locked, busy."""
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN))
+
+
+def normalize_code(text: str) -> str:
+    return re.sub(r"[\s-]", "", text or "").upper()
+
+
+@dataclass
+class Pending:
+    pair_id: str
+    secret: str
+    code: str
+    ip: str
+    device_id: str
+    name: str
+    profile: dict
+    expires: float
+    result: dict | None = None  # set once the user typed the code
+
+
+@dataclass
+class Pairing:
+    """Codes waiting to be typed in the panel. In memory only: a HA restart drops them."""
+
+    pending: dict[str, Pending] = field(default_factory=dict)
+    bad_codes: int = 0
+    locked_until: float = 0.0
+
+    def _expire(self, now: float) -> None:
+        for pid in [p.pair_id for p in self.pending.values() if p.expires <= now]:
+            del self.pending[pid]
+
+    def start(self, ip: str, device_id: str, name: str, profile: dict, now: float) -> Pending:
+        self._expire(now)
+        mine = sorted((p for p in self.pending.values() if p.ip == ip), key=lambda p: p.expires)
+        # A TV that restarts asks again: drop its oldest code instead of refusing it.
+        while len(mine) >= MAX_PENDING_PER_IP:
+            del self.pending[mine.pop(0).pair_id]
+        if len(self.pending) >= MAX_PENDING:
+            raise LinkError("busy")
+        used = {p.code for p in self.pending.values()}
+        code = new_code()
+        while code in used:
+            code = new_code()
+        p = Pending(
+            pair_id=secrets.token_urlsafe(16), secret=secrets.token_urlsafe(32), code=code,
+            ip=ip, device_id=device_id, name=name, profile=profile, expires=now + CODE_TTL,
+        )
+        self.pending[p.pair_id] = p
+        return p
+
+    def poll(self, pair_id: str, secret: str, now: float) -> dict:
+        """TV side. The token is handed out once, then the pending entry is gone."""
+        self._expire(now)
+        p = self.pending.get(pair_id)
+        if p is None or not secrets.compare_digest(p.secret, secret):
+            return {"status": "expired"}
+        if p.result is None:
+            return {"status": "pending", "expires_in": int(p.expires - now)}
+        del self.pending[pair_id]
+        return {"status": "linked", **p.result}
+
+    def claim(self, code: str, now: float) -> Pending:
+        """Panel side: the code the user typed. Raises LinkError."""
+        self._expire(now)
+        if now < self.locked_until:
+            raise LinkError("locked")
+        code = normalize_code(code)
+        p = next((p for p in self.pending.values() if p.result is None and p.code == code), None)
+        if p is None:
+            self.bad_codes += 1
+            if self.bad_codes >= MAX_BAD_CODES:
+                self.bad_codes = 0
+                self.locked_until = now + LOCK_SECONDS
+            raise LinkError("bad_code")
+        self.bad_codes = 0
+        return p
+
+    def complete(self, p: Pending, result: dict, now: float) -> None:
+        p.result = result
+        p.expires = now + PICKUP_TTL
+
+
+def _num(v, lo, hi, kind=float):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise ValueError(f"fora da faixa {lo}..{hi}: {v!r}")
+    return kind(v)
+
+
+def clean_profile(raw) -> dict:
+    """What the TV reports, from an unauthenticated request: keep only known, bounded fields."""
+    if not isinstance(raw, dict):
+        raise ValueError("perfil não é um objeto")
+    out = {}
+    for key in ("model", "tizen", "firmware"):
+        if key in raw:
+            out[key] = str(raw[key])[:64]
+    if "chromium" in raw:
+        out["chromium"] = _num(raw["chromium"], 1, 999, int)
+    if "resolution" in raw:
+        r = raw["resolution"]
+        if not isinstance(r, list) or len(r) != 2:
+            raise ValueError("resolution deve ser [largura, altura]")
+        out["resolution"] = [_num(r[0], 320, 7680, int), _num(r[1], 240, 4320, int)]
+    if "memory_mb" in raw:
+        out["memory_mb"] = _num(raw["memory_mb"], 0, 1 << 20, int)
+    if "zoom" in raw:
+        out["zoom"] = _num(raw["zoom"], 0.5, 4)
+    if "safe_area" in raw:
+        out["safe_area"] = _num(raw["safe_area"], 0, 0.2)
+    if "max_live_video" in raw:
+        out["max_live_video"] = _num(raw["max_live_video"], 0, 16, int)
+    for key, limit in (("cards", 64), ("codecs", 32)):
+        if key in raw:
+            v = raw[key]
+            if not isinstance(v, list) or len(v) > limit:
+                raise ValueError(f"{key} deve ser uma lista de até {limit}")
+            out[key] = [str(x)[:48] for x in v]
+    return out
+
+
+def clean_overrides(raw: dict) -> dict:
+    """What the user sets in the panel. None clears an override."""
+    out = {}
+    for key, v in raw.items():
+        if v is None:
+            out[key] = None
+        elif key == "zoom":
+            out[key] = _num(v, 0.5, 4)
+        elif key == "safe_area":
+            out[key] = _num(v, 0, 0.2)
+        elif key == "aspect":
+            if not isinstance(v, str) or not re.fullmatch(r"\d{1,2}:\d{1,2}", v) or "0" in v.split(":"):
+                raise ValueError("proporção no formato L:A, ex.: 16:9")
+            out[key] = v
+        else:
+            raise ValueError(f"campo desconhecido: {key}")
+    return out
+
+
+def effective_profile(profile: dict, overrides: dict) -> dict:
+    """Defaults < what the TV reported < what the user set."""
+    out = {**DEFAULTS, **profile}
+    for key in ("zoom", "safe_area"):
+        if overrides.get(key) is not None:
+            out[key] = overrides[key]
+    if overrides.get("aspect"):
+        w = out["resolution"][0]
+        aw, ah = (int(x) for x in overrides["aspect"].split(":"))
+        out["resolution"] = [w, round(w * ah / aw)]
+    return out
+
+
+def slugify(name: str) -> str:
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")[:32] or "tv"
+
+
+def unique_slug(name: str, taken) -> str:
+    base = slug = slugify(name)
+    n = 2
+    while slug in taken:
+        slug = f"{base}_{n}"
+        n += 1
+    return slug

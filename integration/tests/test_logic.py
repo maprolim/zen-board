@@ -1,0 +1,98 @@
+"""Plain pytest for the pure part (no Home Assistant needed): python -m pytest integration/tests"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "custom_components" / "zenboard"))
+import logic as L  # noqa: E402
+
+
+def test_code_shape():
+    for _ in range(200):
+        c = L.new_code()
+        assert len(c) == 6 and set(c) <= set(L.ALPHABET)
+    assert L.normalize_code(" abc-d e f ") == "ABCDEF"
+
+
+def test_full_link_round_trip():
+    pr = L.Pairing()
+    p = pr.start("10.0.0.5", "duid1", "Sala", {}, now=0)
+    assert pr.poll(p.pair_id, p.secret, now=1)["status"] == "pending"
+    assert pr.poll(p.pair_id, "wrong", now=1) == {"status": "expired"}
+    got = pr.claim(p.code.lower()[:3] + "-" + p.code[3:], now=2)
+    assert got is p
+    pr.complete(p, {"token": "t"}, now=2)
+    with pytest.raises(L.LinkError):  # a used code cannot be typed again
+        pr.claim(p.code, now=3)
+    assert pr.poll(p.pair_id, p.secret, now=3) == {"status": "linked", "token": "t"}
+    assert pr.poll(p.pair_id, p.secret, now=4) == {"status": "expired"}  # handed out once
+
+
+def test_code_expires():
+    pr = L.Pairing()
+    p = pr.start("ip", "d", "n", {}, now=0)
+    with pytest.raises(L.LinkError, match="bad_code"):
+        pr.claim(p.code, now=L.CODE_TTL + 1)
+    assert pr.poll(p.pair_id, p.secret, now=L.CODE_TTL + 1)["status"] == "expired"
+
+
+def test_token_pickup_window():
+    pr = L.Pairing()
+    p = pr.start("ip", "d", "n", {}, now=0)
+    pr.complete(pr.claim(p.code, now=590), {"token": "t"}, now=590)
+    assert pr.poll(p.pair_id, p.secret, now=650)["status"] == "linked"  # past CODE_TTL, inside pickup
+
+
+def test_lock_after_bad_codes():
+    pr = L.Pairing()
+    p = pr.start("ip", "d", "n", {}, now=0)
+    for _ in range(L.MAX_BAD_CODES):
+        with pytest.raises(L.LinkError, match="bad_code"):
+            pr.claim("ZZZZZZ" if p.code != "ZZZZZZ" else "YYYYYY", now=1)
+    with pytest.raises(L.LinkError, match="locked"):
+        pr.claim(p.code, now=2)  # even the right code, while locked
+    assert pr.claim(p.code, now=2 + L.LOCK_SECONDS) is p
+
+
+def test_pending_limits():
+    pr = L.Pairing()
+    first = pr.start("ip1", "d", "n", {}, now=0)
+    for i in range(L.MAX_PENDING_PER_IP):
+        pr.start("ip1", "d", "n", {}, now=i + 1)
+    assert first.pair_id not in pr.pending  # oldest of that IP dropped
+    assert sum(p.ip == "ip1" for p in pr.pending.values()) == L.MAX_PENDING_PER_IP
+    for i in range(L.MAX_PENDING - L.MAX_PENDING_PER_IP):
+        pr.start(f"other{i}", "d", "n", {}, now=10)
+    with pytest.raises(L.LinkError, match="busy"):
+        pr.start("new", "d", "n", {}, now=10)
+
+
+def test_clean_profile_bounds():
+    raw = {"model": "QN55Q80R", "chromium": 63, "resolution": [1920, 1080], "evil": "x",
+           "cards": ["tile"], "zoom": 1.25}
+    assert L.clean_profile(raw) == {"model": "QN55Q80R", "chromium": 63, "resolution": [1920, 1080],
+                                    "cards": ["tile"], "zoom": 1.25}
+    for bad in ({"resolution": [1, 1]}, {"zoom": 100}, {"chromium": True}, {"cards": "tile"},
+                {"resolution": "1920x1080"}, [], {"cards": ["x"] * 65}):
+        with pytest.raises(ValueError):
+            L.clean_profile(bad)
+
+
+def test_effective_profile_and_overrides():
+    prof = {"resolution": [1920, 1080], "zoom": 1.0}
+    assert L.effective_profile(prof, {})["safe_area"] == 0.05  # default
+    eff = L.effective_profile(prof, {"zoom": 1.5, "safe_area": None, "aspect": "21:9"})
+    assert eff["zoom"] == 1.5 and eff["resolution"] == [1920, 823] and eff["safe_area"] == 0.05
+    assert L.clean_overrides({"aspect": "16:9", "zoom": None}) == {"aspect": "16:9", "zoom": None}
+    for bad in ({"aspect": "16x9"}, {"aspect": "0:9"}, {"zoom": 9}, {"other": 1}):
+        with pytest.raises(ValueError):
+            L.clean_overrides(bad)
+
+
+def test_slugs():
+    assert L.slugify("Sala de Estar") == "sala_de_estar"
+    assert L.slugify("Quarto ção!") == "quarto_cao"
+    assert L.slugify("***") == "tv"
+    assert L.unique_slug("Sala", {"sala", "sala_2"}) == "sala_3"

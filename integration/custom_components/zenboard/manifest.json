@@ -1,0 +1,13 @@
+{
+  "domain": "zenboard",
+  "name": "Zen Board",
+  "version": "0.1.0",
+  "config_flow": true,
+  "single_config_entry": true,
+  "documentation": "https://example.invalid/zenboard",
+  "issue_tracker": "https://example.invalid/zenboard/issues",
+  "codeowners": [],
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api", "lovelace"],
+  "requirements": [],
+  "iot_class": "local_push"
+}
