@@ -122,6 +122,7 @@ the integration (Zen Board tab, profile over WebSocket and the warnings in the t
 - Drag between sections with a real mouse (5 minutes of the author's time, or a Playwright test).
 - Run the Python integration: sidebar tab, `zenboard/profile` and creating the dashboard from the tab.
   Needs an HA where `custom_components` can be copied (Samba/File editor on the author's HA, or Docker).
-- Fix defect 1 (wave 3, session G).
+- ~~Fix defect 1~~: fixed in wave 4 (session G) with option (b): the view undoes the frame's zoom on HA's dropdown
+  popup (`wa-popup`) when it opens.
 - Look of the scrollbar inside the frame (the author accepted the current version, "we can improve this in the future"):
   the bar sits inside the safe border and shrinks with the frame's scale.
