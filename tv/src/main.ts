@@ -365,7 +365,7 @@ async function dashboard() {
   conn.subscribeEvents(() => load(), "lovelace_updated");
   // Profile changed in the tab; also how the integration knows this TV is connected (docs/link-protocol.md).
   // Integrations before wave 4 answer unknown_command: then the profile is re-read on lovelace_updated only.
-  conn.subscribeMessage((p) => JSON.stringify(p) !== lastProfile && load(), { type: "zenboard/subscribe_profile" }).catch(() => {});
+  conn.subscribeMessage((p) => JSON.stringify(p) !== lastProfile && load(), { type: "zenboard/profile/subscribe" }).catch(() => {});
   await load();
 }
 
