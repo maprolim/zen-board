@@ -9,6 +9,10 @@ from homeassistant.setup import async_setup_component  # noqa: E402
 
 
 async def test_setup_pair_and_ws(hass, hass_client_no_auth, hass_ws_client):
+    import sys, custom_components
+    from homeassistant import loader
+    found = await loader.async_get_custom_components(hass)
+    print("DBG", custom_components.__path__, sys.path[:4], list(found), hass.data.get(loader.DATA_CUSTOM_COMPONENTS))
     assert await async_setup_component(hass, "http", {})
     result = await hass.config_entries.flow.async_init("zenboard", context={"source": config_entries.SOURCE_USER})
     assert result["type"] == "create_entry"
