@@ -7,7 +7,6 @@ arch:
   - aarch64
   - amd64
 init: false
-startup: application
 # Runs only while installing: it stops itself after `idle_minutes` without use.
 boot: manual
 # SSDP discovery, and the TV only accepts the developer connection from the host's IP.
