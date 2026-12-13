@@ -140,8 +140,8 @@ async function pairScreen() {
     const box = message("Zen Board", t("Could not get a code: {error}", { error: (e as Error).message }), t("Trying again in 10 seconds."));
     btn(box, t("Another address"), back);
     focusFirst();
-    const t = setTimeout(() => onBack === back && pairScreen(), 10000);
-    onBack = () => (clearTimeout(t), back());
+    const retry = setTimeout(() => onBack === back && pairScreen(), 10000);
+    onBack = () => (clearTimeout(retry), back());
     return;
   }
   const box = message(t("Link this TV"), t("On the computer, open Home Assistant → Zen Board tab → Link a TV, and type:"));

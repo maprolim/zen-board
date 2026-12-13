@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SKIP = re.compile(r"(^|/)(LICENSE|package-lock\.json)$|\.(png|jpe?g|gif|ico|wgt|svg)$|(^|/)i18n/pt-BR\.|pt-BR\.(json|ts|js)$")
+SKIP = re.compile(r"(^|/)(LICENSE|package-lock\.json|check_english\.py)$|\.(png|jpe?g|gif|ico|wgt|svg)$|(^|/)i18n/pt-BR\.|pt-BR\.(json|ts|js)$")
 ACCENT = re.compile(r"[áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÇ]")
 WORDS = re.compile(
     r"\b(não|nao|também|tambem|então|entao|porque|quando|isso|esse|essa|este|esta|pelo|pela|para|uma|você|voce|"
