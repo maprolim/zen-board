@@ -1,0 +1,26 @@
+# dependências e builds
+node_modules/
+dist/
+build/
+*.wgt
+__pycache__/
+*.pyc
+.venv/
+
+# segredos: certificados Samsung/Tizen, tokens, configs locais
+*.p12
+*.pfx
+author.xml
+distributor.xml
+.env
+.env.*
+secrets.yaml
+.claude/settings.local.json
+
+# Tizen Studio
+.sign/
+.buildResult/
+
+# sistema
+.DS_Store
+Thumbs.db
