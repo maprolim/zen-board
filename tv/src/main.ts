@@ -1,6 +1,8 @@
 // Zen Board TV: link screens, then the TV's dashboard drawn by the core painter.
 import { Connection, ERR_INVALID_AUTH } from "home-assistant-js-websocket";
 import { CSS, renderView, viewEntities } from "../../core/src/render";
+import { setLiveVideo } from "../../core/src/render";
+import { mseVideo } from "./video";
 import { connect, makeHass } from "./ha";
 import { normalizeUrl, Pairing, probe, scan, showCode, startPairing } from "./link";
 import { focusEl, focusFirst, listen } from "./nav";
@@ -171,6 +173,7 @@ async function dashboard() {
     message("Zen Board", t("Could not connect: {error}", { error: String(e) }));
     return;
   }
+  setLiveVideo(mseVideo(conn, store.ha)); // smooth camera video (MJPEG when a camera has no such path)
   conn.addEventListener("reconnect-error", (_c, err) => {
     if (err === ERR_INVALID_AUTH) {
       store.token = "";

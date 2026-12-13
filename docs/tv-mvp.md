@@ -35,7 +35,7 @@ when the type is recognized, the TV swaps it for our own drawing. The list goes 
 | `thermostat` | Name, mode, big temperature (current, with `show_current_as_primary`, or target) and − and + buttons, which call `climate.set_temperature` with the entity's step. With the `climate-hvac-modes` feature, a row of modes (OK switches the mode). Fan, swing and `custom:` features do not show. The low/high range is not adjustable |
 | `history-graph` | Numeric entities become lines in a single chart (with legend and min/max); the others become state bands over time, as in HA |
 | `picture-elements` | The image (`dark_mode_image`, because the TV is dark) with `state-icon`, `state-label` and `icon` placed by `style` (`left`, `top`, `transform`, `color`…). OK toggles the icons that have an action; the focused item shows name and state in a footer. Other element types (`service-button`, `image`, `conditional`) are skipped |
-| `custom:advanced-camera-card` (and the old name `custom:frigate-card`) | One camera at a time, with the camera names as buttons below; OK switches. Video is HA's MJPEG (`/api/camera_proxy_stream/<camera>?token=<access_token>`). At most `max_live_video` live cameras on screen (profile; 1 today): the last chosen camera stays live, the others show a snapshot every 10 s. If the video drops: retries in 3 s with a fresh token. Nothing else from the card's configuration (`live`, `view`, menus, Frigate recordings) is used |
+| `custom:advanced-camera-card` (and the old name `custom:frigate-card`) | One camera at a time, with the camera names as buttons below; OK switches. Video is go2rtc's MSE stream through the Frigate integration's proxy for Frigate cameras, else HA's MJPEG (`/api/camera_proxy_stream/<camera>?token=<access_token>`); see `docs/camera-video.md`. At most `max_live_video` live cameras on screen (profile; 1 today): the last chosen camera stays live, the others show a snapshot every 10 s. Off-screen cameras stop playing. If the MJPEG drops: retries in 3 s with a fresh token. Nothing else from the card's configuration (`live`, `view`, menus, Frigate recordings) is used |
 | `custom:mini-graph-card` | Icon, name, live value and the chart (line, or bars with `show.graph: bar`) of the **first** entity, in `hours_to_show × points_per_hour` points (time-weighted average) |
 
 Test on the TV with the real dashboard: no "Card not supported"; camera Wall 1 live (1280 px), switching to the
@@ -96,7 +96,6 @@ Lessons from the test:
 ## Left for later
 
 - The `grid` card's `square` is ignored. A camera icon on the floor plan does not open the camera (in HA it opens the details).
-- An off-screen camera keeps playing (the MJPEG only stops when another camera takes over or the dashboard is redrawn).
 - Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears), view badges,
   tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
 - `navigate`/`url`/`more-info` do nothing beyond the default: no details screen on the TV.
