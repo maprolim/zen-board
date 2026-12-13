@@ -129,8 +129,34 @@ Botão "Criar dashboard" na aba: cria `zenboard-<id>` (ex.: `zenboard-sala`) pel
 com uma view `custom:zenboard-tv-view` e um título. Se já existir um com esse nome, a aba pergunta se é para usar
 ele sem mexer. Ao desfazer o link, a aba pergunta se apaga o dashboard também.
 
+## Testado no HA de produção (2026-12-13, HA 2026.12.2)
+
+Com o simulador (`python integration/tools/tv_sim.py http://<ha>:8123`) e a aba no navegador, como admin:
+
+| Passo | Resultado |
+|---|---|
+| Perfil inválido no `/pair` (zoom 99) | `400`, com `Access-Control-Allow-Origin: *` |
+| Código errado na aba | "Código errado ou expirado" |
+| Código certo, digitado em minúsculas com hífen | TV linkada; a aba mostra modelo, Tizen, Chromium, resolução, memória |
+| TV pega o token e conecta no WebSocket | `auth_ok`; `zenboard/profile` sem `tv` devolve o perfil dela |
+| Código sem uso por 10 min | o simulador recebe `expired` |
+| Zoom 1.25 e borda 8% na aba, depois "Criar dashboard" | `/zenboard-sala-teste` criado; a view de TV desenha a tela de 1536×864 com 8% de borda (perfil real, sem o fictício) |
+| Linkar de novo a mesma TV | o HA fecha a conexão do token velho; a nova recebe o `dashboard` e as sobrescritas |
+| Desfazer link (e apagar o dashboard) | o HA fecha a conexão da TV na hora; nenhum usuário "Zen Board", TV ou dashboard sobra |
+
+Não testado: remover a integração (apaga os usuários das TVs) e um app de TV de verdade (CORS do Tizen).
+
+## Como instalar no HA OS sem Samba/SSH
+
+As ferramentas MCP do HA não gravam em `custom_components`. O que funcionou: a API do add-on **File editor**
+(`core_configurator`) pelo ingress: `POST /api/newfolder` (`path`, `name`) e `POST /api/save` (`filename`, `text`,
+formulário `x-www-form-urlencoded`; escapar `%`, `&` e `+`), conferindo com `GET /api/file?filename=...`.
+Depois: reiniciar o HA uma vez (integração nova) e criar a entrada (Configurações → Integrações → Zen Board,
+ou o config flow pelo MCP). Mudanças só em `www/` não pedem reinício (recarregar a página; a versão vai no `?v=`).
+
 ## Fica para depois
 
+- Depois de linkar de novo uma TV que já tem dashboard, a aba ainda diz "crie o dashboard dela" (texto).
 - Confirmar na aba o modelo/IP da TV antes de linkar (hoje o código basta).
 - Limite de pedidos por IP no tempo (hoje é por pendentes) e bloquear o endpoint de fora da LAN.
 - Renomear a TV na aba (o WS `zenboard/update` aceita `name`, falta o campo) e acompanhar o nome no usuário do HA.
