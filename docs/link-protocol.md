@@ -204,6 +204,45 @@ HA's MCP tools do not write to `custom_components`. What worked: the **File edit
 Then: restart HA once (new integration) and create the entry (Settings → Integrations → Zen Board,
 or the config flow through MCP). Changes only in `www/` need no restart (reload the page; the version goes in `?v=`).
 
+## Proposal (session T, wave 4): protocol version, live profile and connected signal
+
+**Status: proposal.** The TV side is in the TV app; the integration side belongs to session G. Until the integration
+implements it, the TV works as before (see "Compatibility").
+
+### Protocol version
+
+- The TV sends `"protocol": 1` at the top level of the `POST /api/zenboard/pair` body (next to `device_id`).
+- `zenboard/profile` (and the events below) return `"protocol": 1` next to the profile fields.
+- An integration that cannot serve the TV's version answers `/pair` with a JSON body that carries its own
+  `"protocol": N` (any status). The TV then shows **"Update needed"** instead of a code, and says which side is older.
+- If `zenboard/profile` returns a `protocol` different from the TV's, the TV shows the same screen instead of drawing,
+  and checks again each time it reconnects (HA restarts after the integration is updated).
+- A missing `protocol` means version 1 (integrations from before wave 4).
+
+### Live profile and connected signal: WS `zenboard/subscribe_profile`
+
+```
+TV -> {"id": 7, "type": "zenboard/subscribe_profile"}
+HA <- {"id": 7, "type": "result", "success": true}
+HA <- {"id": 7, "type": "event", "event": { ...the same object as the zenboard/profile result... }}
+```
+
+- Only for the TV's own user (no `tv` field). Sends an event when the effective profile or the dashboard of this TV
+  changes (tab overrides, rename, dashboard created). Sending one right after subscribing is allowed: the TV compares
+  it with what it drew and does not redraw when nothing changed.
+- **Connected = this subscription is open.** The integration marks the TV connected while the subscription lives and
+  disconnected when HA drops it (the WebSocket closed; `connection.subscriptions[msg_id]` is called on close).
+  The TV re-subscribes after every reconnect, so the signal follows the TV's real link.
+- Proposed shape for the tab, in each `zenboard/tvs` item: `"connected": true|false` and `"last_seen"` (ISO time of
+  the last connect or disconnect). How the tab gets live updates (e.g. `zenboard/subscribe_tvs`) is session G's call.
+- What it means in practice: a TV that is off, in standby, or cut from the network shows disconnected within about
+  a minute (HA's WebSocket heartbeat, or the TV's own 30 s ping dropping a dead socket and reconnecting).
+
+### Compatibility
+
+The TV ignores `unknown_command` on `zenboard/subscribe_profile`: with an older integration it re-reads the profile
+on `lovelace_updated` only, as in wave 3.
+
 ## Later
 
 - Confirm the TV's model/IP in the tab before linking (today the code is enough).
