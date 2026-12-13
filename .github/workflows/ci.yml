@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tv:
+    name: TV e núcleo (tsc, testes, .wgt)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      # Unsigned: the installer (add-on) signs it per TV.
+      - run: cd app && zip -r ../zenboard-tv-unsigned.wgt .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zenboard-tv-unsigned
+          path: tv/zenboard-tv-unsigned.wgt
+
+  integration:
+    name: Integração (pytest com HA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: integration/requirements-test.txt
+      - run: pip install -r integration/requirements-test.txt
+      # Tests skip installing integration requirements; the frontend dependency needs its package.
+      - name: Requisitos do frontend do HA
+        run: |
+          pip install $(python -c "import json,pathlib,homeassistant.components.frontend as f; print(' '.join(json.loads((pathlib.Path(f.__file__).parent/'manifest.json').read_text())['requirements']))")
+      - run: python -m pytest -v integration/tests
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: Validação do HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # brands: needs a PR to home-assistant/brands (onda 5). description/topics: set when the repo goes public.
+          ignore: brands description topics

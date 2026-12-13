@@ -1,0 +1,2 @@
+# Pins Home Assistant (pytest-homeassistant-custom-component 0.13.375 = HA 2026.10.4). Bump both together.
+pytest-homeassistant-custom-component==0.13.375

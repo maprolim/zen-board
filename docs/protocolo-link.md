@@ -1,6 +1,6 @@
 # Protocolo de link: TV ↔ integração Zen Board
 
-Sessão F da onda 2. Código: `integration/custom_components/zenboard/` (`logic.py` tem as regras, `__init__.py` as rotas).
+Sessão F da onda 2. Código: `custom_components/zenboard/` (`logic.py` tem as regras, `__init__.py` as rotas).
 Simulador da TV: `integration/tools/tv_sim.py`.
 
 ## Ideia

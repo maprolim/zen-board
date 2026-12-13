@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "custom_components" / "zenboard"))
+sys.path.insert(0, str(Path(__file__).parents[2] / "custom_components" / "zenboard"))
 import logic as L  # noqa: E402
 
 

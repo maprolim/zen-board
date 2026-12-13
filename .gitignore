@@ -25,3 +25,11 @@ secrets.yaml
 .DS_Store
 Thumbs.db
 .pytest_cache/
+
+# builds do monorepo
+coverage/
+
+# segredos locais das sessões
+config.local.json
+*.pem
+.sdbkey*
