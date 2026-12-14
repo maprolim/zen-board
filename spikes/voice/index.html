@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>voice probe</title>
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+<style>html,body{margin:0;background:#111;color:#eee;font:22px/1.25 monospace}#o{padding:14px;white-space:pre-wrap}</style></head>
+<body><pre id="o"></pre>
+<script>
+// Smallest probe: what voice features does a 2019 Tizen 5.0 TV give a developer-certificate web app?
+var o = document.getElementById("o");
+function log(s) { o.textContent += s + "\n"; o.parentNode.scrollTop = 1e9; window.scrollTo(0, 1e9); }
+function t(f) { try { return f(); } catch (e) { return "ERR " + e.name + ": " + e.message; } }
+log("RED voicecontrol | GREEN microphone 6s | YELLOW clear | any other key is logged");
+log("UA " + navigator.userAgent.slice(0, 90));
+log("webkitSpeechRecognition: " + (typeof webkitSpeechRecognition) + "  SpeechRecognition: " + (typeof SpeechRecognition));
+log("webapis.voiceinteraction: " + t(function () { return typeof webapis.voiceinteraction + " v=" + (webapis.voiceinteraction && webapis.voiceinteraction.getVersion && webapis.voiceinteraction.getVersion()); }));
+log("tizen.voicecontrol: " + (typeof (window.tizen && tizen.voicecontrol)));
+log("webapis.bixby/voice*: " + Object.keys(window.webapis || {}).join(","));
+log("tvinputdevice keys: " + t(function () { return tizen.tvinputdevice.getSupportedKeys().map(function (k) { return k.name + "=" + k.code; }).join(" "); }));
+t(function () { tizen.tvinputdevice.registerKey("Search"); });
+log("mediaDevices: " + (typeof navigator.mediaDevices) + "  webkitGetUserMedia: " + (typeof navigator.webkitGetUserMedia));
+if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)
+  navigator.mediaDevices.enumerateDevices().then(function (d) { log("devices: " + d.map(function (x) { return x.kind; }).join(",")); }, function (e) { log("enumerate " + e); });
+
+document.addEventListener("keydown", function (e) {
+  if (e.keyCode === 403) return voice();
+  if (e.keyCode === 404) return mic();
+  if (e.keyCode === 405) return (o.textContent = "");
+  log("key " + e.keyCode + " " + (e.key || ""));
+});
+
+function voice() {
+  var c = t(function () { return tizen.voicecontrol.getVoiceControlClient(); });
+  if (typeof c === "string") return log("voicecontrol: " + c);
+  log("language: " + t(function () { return c.getCurrentLanguage(); }));
+  var words = ["luz", "ligar a luz", "sala", "temperatura", "light", "lights on", "hello"];
+  log("setCommandList: " + t(function () {
+    c.setCommandList(words.map(function (w) { return new tizen.VoiceControlCommand(w); }), "FOREGROUND");
+    return "ok";
+  }));
+  log("addResultListener: " + t(function () {
+    c.addResultListener(function (ev, list, res) { log("RESULT " + ev + " list=" + JSON.stringify(list) + " res=" + JSON.stringify(res)); });
+    return "ok";
+  }));
+  log("now hold the remote mic button and say one of: " + words.join(" / "));
+}
+
+function mic() {
+  var g = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ? function (c) { return navigator.mediaDevices.getUserMedia(c); }
+    : function (c) { return new Promise(function (ok, no) { navigator.webkitGetUserMedia(c, ok, no); }); };
+  g({ audio: true }).then(function (s) {
+    log("getUserMedia OK tracks=" + s.getAudioTracks().map(function (x) { return x.label; }));
+    var ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), max = 0, n = 0;
+    ctx.createMediaStreamSource(s).connect(an);
+    var buf = new Uint8Array(an.fftSize), iv = setInterval(function () {
+      an.getByteTimeDomainData(buf);
+      for (var i = 0; i < buf.length; i++) max = Math.max(max, Math.abs(buf[i] - 128));
+      if (++n === 30) { clearInterval(iv); s.getTracks().forEach(function (x) { x.stop(); }); log("peak level over 6s (0-128): " + max + (max < 3 ? "  => silence" : "")); }
+    }, 200);
+    log("speak / hold the remote mic button for 6s...");
+  }, function (e) { log("getUserMedia FAIL " + (e && (e.name || e.code)) + " " + (e && e.message)); });
+}
+t(function () { tizen.tvinputdevice.registerKeyBatch(["ColorF0Red", "ColorF1Green", "ColorF2Yellow"]); });
+</script></body></html>
