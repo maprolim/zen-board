@@ -96,5 +96,13 @@ Nothing needs a port exposed on the HA host.
 - AVPlay (the TV's own player) with go2rtc's HLS-TS would likely play the 4K main streams, but it needs go2rtc's port
   1984 exposed on the HA host and `webapis.js` in the app. Left out: the card is ~1280 px wide, so the sub stream is
   enough.
+- **Adaptive quality (nice-to-have, asked by the author).** Pick the stream by the card's size on screen, so a big
+  camera card never shows a small stream: e.g. card up to ~1280 px wide → `<camera>_sub`; wider → a 1080p stream
+  (`<camera>_tv`) when go2rtc has one, else the sub stream. The choice is made when the camera starts (a layout
+  change redraws the dashboard, which restarts it). Blocker: none of the author's cameras has a 1080p stream today
+  (sub is 720p or less; main is above what the TV's MSE decodes). That stream needs either the camera's sub stream
+  raised to 1080p, or a go2rtc transcode in Frigate's config
+  (`<camera>_tv: ffmpeg:<camera>#video=h264#width=1920`, CPU on the HA host while the TV watches). Above 1080p
+  (full screen on the 4K panel) only AVPlay would do, with go2rtc's port exposed.
 - Audio: the dashboard is muted; the player asks go2rtc for video only.
 - Tizen 6+ TVs (newer Chromium) were not tested; they should decode at least the same.
