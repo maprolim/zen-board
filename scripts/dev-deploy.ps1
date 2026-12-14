@@ -107,7 +107,8 @@ function Resolve-TvIp {
   foreach ($ip in $tvCandidates) { if ((Remote "ping -c1 -W2 $ip >/dev/null 2>&1 && echo up; true") -match "up") { return $ip } }
   throw "The TV did not answer on any of the $($tvCandidates.Count) configured addresses (is it on? Wake-on-LAN only works on Wi-Fi)"
 }
-function Dev-Addon-Installed { try { (Ha "apps info $devSlug") -match "version:" } catch { $false } }
+# `ha apps info` answers for apps that are only in the store too: they show `version: null`.
+function Dev-Addon-Installed { try { (Ha "apps info $devSlug") -match "(?m)^version: (?!null)\S" } catch { $false } }
 
 $lockFile = "/share/zenboard/dev/lock.json"
 function Get-Lock { $text = (Remote "sudo cat $lockFile 2>/dev/null; true") -join ""; if ($text.Trim()) { $text | ConvertFrom-Json } }
@@ -174,7 +175,7 @@ try {
     if ($todo -contains "addon") {
       if (Dev-Addon-Installed) { Ha "apps stop $devSlug" | Out-Null; Ha "apps uninstall $devSlug" | Out-Null }
       Remote "sudo rm -rf /addons/zenboard_installer_dev" | Out-Null
-      Ha "apps reload" | Out-Null
+      Ha "store reload" | Out-Null
       Ha "apps start $installerSlug" | Out-Null
       $deployed += "public installer add-on"
       Release-Part "addon"
@@ -247,7 +248,7 @@ try {
     [IO.File]::WriteAllText($cfgPath, $text)
     Set-Lock (Get-Lock) @("addon (installing)") $false
     Install-Tree $stage "/addons/zenboard_installer_dev"
-    Ha "apps reload" | Out-Null
+    Ha "store reload" | Out-Null
     if (Dev-Addon-Installed) { Ha "apps rebuild $devSlug" | Out-Null } else { Ha "apps install $devSlug" | Out-Null }
     Installer-Start $devSlug
     $deployed += "addon (dev, replaces the public one while it runs)"
