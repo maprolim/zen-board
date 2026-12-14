@@ -156,3 +156,29 @@ async def test_tv_dashboards_hidden_from_sidebar(hass, hass_client_no_auth, hass
     dashes = {d["url_path"]: d for d in await call(type="lovelace/dashboards/list")}
     assert dashes["zenboard-test-tv"] == {**tv_dash, "show_in_sidebar": False}
     assert dashes["other-dash"]["show_in_sidebar"] is True
+
+
+async def test_tv_reports_its_profile(hass, hass_client_no_auth, hass_ws_client):
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, token = await _link(await hass_client_no_auth(), admin)
+    await admin.send_json({"id": 2, "type": "zenboard/update", "tv": tv_id, "overrides": {"zoom": 2}})
+    await admin.receive_json()
+
+    tv = await hass_ws_client(hass, access_token=token)
+    await tv.send_json({"id": 1, "type": "zenboard/report",
+                        "profile": {"cards": ["glance", "x" * 99], "zoom": 1.5, "evil": 1}})
+    assert (await tv.receive_json())["success"] is True
+    stored = hass.data["zenboard"].tvs[tv_id]
+    assert stored["profile"]["cards"] == ["glance", "x" * 48] and "evil" not in stored["profile"]
+    assert stored["overrides"] == {"zoom": 2}  # the user's overrides are untouched
+
+    await tv.send_json({"id": 2, "type": "zenboard/report", "profile": {"cards": "glance"}})
+    assert (await tv.receive_json())["error"]["code"] == "invalid"
+
+    # Not a TV (an admin), and a TV naming another one: both refused.
+    await admin.send_json({"id": 3, "type": "zenboard/report", "profile": {"zoom": 1}})
+    assert (await admin.receive_json())["error"]["code"] == "not_found"
+    await tv.send_json({"id": 3, "type": "zenboard/report", "tv": "other", "profile": {"zoom": 3}})
+    assert (await tv.receive_json())["success"] is False
+    assert stored["profile"]["zoom"] == 1.5

@@ -29,7 +29,7 @@ from .logic import (
 )
 
 DOMAIN = "zenboard"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 STATIC = "/zenboard_static"
 VIEW_JS = f"{STATIC}/zenboard-tv-view.js?v={VERSION}"
 TOKEN_DAYS = 3650  # revoked by unlinking (the TV's user is deleted), not by time
@@ -213,7 +213,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
-        for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_profile, ws_profile_subscribe):
+        for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_report, ws_profile, ws_profile_subscribe):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -333,6 +333,24 @@ def ws_profile(hass, connection, msg):
     """Effective profile of a TV. Without `tv`, the TV whose user is asking."""
     if (zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg)):
         connection.send_result(msg["id"], zb.profile(tv_id))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "zenboard/report", vol.Required("profile"): dict})
+@callback
+def ws_report(hass, connection, msg):
+    """The TV app reports what it can do now (every connect). Only its own TV: there is no `tv` field."""
+    if not ((zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg))):
+        return
+    try:
+        profile = clean_profile(msg["profile"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    if profile and {**zb.tvs[tv_id]["profile"], **profile} != zb.tvs[tv_id]["profile"]:
+        zb.tvs[tv_id]["profile"].update(profile)  # overrides stay as the user set them
+        zb.save()
+        zb.changed(tv_id)
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(
