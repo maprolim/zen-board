@@ -9,6 +9,11 @@
     addon        (only when addon/ differs from main) runs it as the local add-on zenboard_installer_dev
   -Restore puts back the released integration, the released TV app and the public installer add-on.
 
+  One session at a time: the first deploy writes a lock (/share/zenboard/dev/lock.json on the HA host) with the
+  branch name and the parts deployed. Another branch's deploy or -Restore refuses and names the owner. The same
+  branch may redeploy. -Restore (owner only) releases it. -Status shows the lock. -Force, for the user only, takes
+  over a stale lock and prints the old owner.
+
   Settings (parameter > environment variable > scripts/dev-deploy.local.json, which git ignores):
     -HaHost  ZENBOARD_HA_HOST   Home Assistant host (no default: it is private)
     -TvIp    ZENBOARD_TV_IP     the TV's IP (only for the tv part)
@@ -19,11 +24,12 @@
   scripts/dev-deploy.ps1                 # everything this branch changed, plus the integration and TV app
   scripts/dev-deploy.ps1 -Only tv
   scripts/dev-deploy.ps1 -Restore
+  scripts/dev-deploy.ps1 -Status
 #>
 [CmdletBinding()]
 param(
   [ValidateSet("all", "integration", "tv", "addon")][string]$Only = "all",
-  [switch]$Restore,
+  [switch]$Restore, [switch]$Status, [switch]$Force,
   [string]$HaHost, [string]$TvIp, [string]$KeyFile, [string]$SshUser
 )
 $ErrorActionPreference = "Stop"
@@ -93,10 +99,37 @@ function Installer-Start([string]$slug) {
 }
 function Dev-Addon-Installed { try { (Ha "apps info $devSlug") -match "version:" } catch { $false } }
 
+$lockFile = "/share/zenboard/dev/lock.json"
+function Get-Lock { $text = (Remote "sudo cat $lockFile 2>/dev/null; true") -join ""; if ($text.Trim()) { $text | ConvertFrom-Json } }
+function Describe-Lock($lock) { "$($lock.owner) (deployed: $(@($lock.parts) -join ', '); since $($lock.since))" }
+# Refuses another branch's lock. -Force (the user's call) takes it over and says whose it was.
+function Assert-Lock($lock) {
+  if (-not $lock -or $lock.owner -eq $branch) { return }
+  if (-not $Force) { throw "The HA test target is locked by $(Describe-Lock $lock). Wait for that session, or ask the user (-Force takes over a stale lock)." }
+  Write-Host "FORCE: taking over the lock of $(Describe-Lock $lock)"
+}
+function Set-Lock($lock, $parts, [bool]$create) {
+  $same = $lock -and $lock.owner -eq $branch
+  $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+  $json = [pscustomobject]@{ owner = $branch; parts = @(@(if ($same) { @($lock.parts) | Where-Object { $old = $_; -not (@($parts) | Where-Object { $_.Split(" ")[0] -eq $old.Split(" ")[0] }) } }) + @($parts)); since = $(if ($same) { $lock.since } else { $now }); updated = $now } | ConvertTo-Json -Compress
+  $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+  $noclobber = if ($create) { "set -C; " } else { "" }  # a racing claim fails instead of overwriting
+  Remote "sudo mkdir -p /share/zenboard/dev && echo $b64 | base64 -d | sudo sh -c '${noclobber}cat > $lockFile'" | Out-Null
+}
+
 try {
   $sha = (git -C $root rev-parse --short HEAD).Trim()
   $branch = (git -C $root rev-parse --abbrev-ref HEAD).Trim()
   $deployed = @()
+  $lock = Get-Lock
+
+  if ($Status) {
+    if ($lock) { Write-Host "Locked by $(Describe-Lock $lock), updated $($lock.updated)" } else { Write-Host "Free: nothing is deployed from a branch" }
+    Write-Host "This branch: $branch"
+    return
+  }
+  Assert-Lock $lock
+  if (-not $lock) { Set-Lock $null @() $true }
 
   if ($Restore) {
     $tag = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ "User-Agent" = "zenboard-dev-deploy" }).tag_name
@@ -123,6 +156,7 @@ try {
       if ($result -notmatch '"ok": ?true') { throw "TV install failed: $result" }
       $deployed += "TV app $tag"
     }
+    if ($Only -eq "all") { Remote "sudo rm -f $lockFile" | Out-Null } else { Write-Host "Lock kept: only $Only was restored" }
     Write-Host "Restored: $($deployed -join ', ')"
     return
   }
@@ -185,6 +219,7 @@ try {
     $deployed += "installer add-on (dev, replaces the public one while it runs)"
   }
 
+  Set-Lock (Get-Lock) $deployed $false
   Write-Host ""
   Write-Host "Dev deploy: branch $branch, commit $sha"
   $deployed | ForEach-Object { Write-Host "  - $_" }

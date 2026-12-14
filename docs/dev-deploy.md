@@ -6,8 +6,20 @@ No GitHub release, no pre-release, no tag, no files copied by hand.
 ```powershell
 scripts/dev-deploy.ps1                 # integration + TV app (+ the installer add-on if addon/ changed)
 scripts/dev-deploy.ps1 -Only integration|tv|addon
-scripts/dev-deploy.ps1 -Restore        # back to the released versions
+scripts/dev-deploy.ps1 -Restore        # back to the released versions, and release the lock
+scripts/dev-deploy.ps1 -Status         # who holds the lock and what is deployed
 ```
+
+## One session at a time
+
+The Home Assistant (and the TV) are shared, so a deploy takes a lock: `/share/zenboard/dev/lock.json` on the host,
+with the owner (the branch name), the parts deployed and a timestamp.
+
+- A deploy or `-Restore` from another branch refuses and names the owner. Wait for that session, or ask the user.
+  Never restore over someone else's deploy: it wipes their test.
+- The same branch can redeploy. `-Restore` is for the owner and removes the lock (`-Restore -Only x` keeps it).
+- `-Force` is for the user only, to take over a stale lock; it prints the old owner.
+- The lock only guards the shared target. Builds still run on your own PC, so avoid running several at once.
 
 What each part does:
 
