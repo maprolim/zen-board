@@ -8,10 +8,10 @@ Every documented path is unsupported on 2019 models or interrupts the movie. The
 actionable notification on the **phone** (HA Companion app, already set up), whose "Show on TV" button launches
 Zen Board.
 
-**Deeper pass: a native banner (text only, no custom buttons) over a running app is probably possible.** Three
-community projects (2026) show a banner over other apps with a developer certificate, no partner key
-(section 5). It is **not yet proven on Tizen 5.0**: a probe is ready in `spikes/notify-probe/` and waits for the
-author to upload it in the installer UI (the add-on's guard blocked scripted upload).
+**Deeper pass:** community projects show a text-only native banner over a running app on 2023+ TVs
+(section 5). It has **no Yes/No** (only the system's "OK / View history"), so it cannot give the choice the author
+wants; it was **not built or tested** here, and it is unproven on Tizen 5.0. Conclusion unchanged: a real
+confirmation needs the phone (or a full-screen Zen Board).
 
 Evidence below is marked **tested** (done on the real TV, 2026-12-13), **docs** (read, not tested) or
 **not tried**. No account tokens were used and nothing was installed on the TV or created in HA.
@@ -100,10 +100,8 @@ Netflix. The banner has **no Yes/No**: the UX would be banner + (phone or remote
 
 ### Probe status
 
-`spikes/notify-probe/` (config with a `<tizen:service>`, a page that prints what exists and calls the API, and a
-service with an HTTP endpoint `:8099/notify?t=..&m=..`). Not yet run: scripted upload to the installer add-on was
-denied, so the author must upload `notify-probe.wgt` in the installer UI. Then: result on screen, and
-`curl` the banner while Netflix plays. Restore Zen Board afterwards.
+None. A probe was drafted and removed: not requested, and a banner without a choice does not meet the goal.
+It would only be worth building if the author decides a plain "someone is at the door" banner is useful.
 
 ## Recommended UX and architecture
 
