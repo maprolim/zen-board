@@ -32,10 +32,10 @@ export function inline(text: string): Inline[] {
 
 export function parseMarkdown(src: string): Block[] {
   const blocks: Block[] = [];
-  let para: string[] = [];
+  let text: string[] = [];
   const flush = () => {
-    if (para.length) blocks.push({ t: "p", s: inline(para.join("\n")) });
-    para = [];
+    if (text.length) blocks.push({ t: "p", s: inline(text.join("\n")) });
+    text = [];
   };
   for (const raw of src.replace(/\r/g, "").split("\n")) {
     const line = raw.trim();
@@ -49,7 +49,7 @@ export function parseMarkdown(src: string): Block[] {
       const last = blocks[blocks.length - 1];
       if (last && last.t === kind) last.items.push(inline(m[2]));
       else blocks.push({ t: kind, items: [inline(m[2])] });
-    } else para.push(line);
+    } else text.push(line);
   }
   flush();
   return blocks;

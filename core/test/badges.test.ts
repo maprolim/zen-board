@@ -42,7 +42,7 @@ assert.equal(visible([{ condition: "numeric_state", entity: "sensor.t", above: 2
 assert.equal(visible([{ condition: "not", conditions: [{ condition: "state", entity: "person.ana", state: "home" }] }], hass), false);
 assert.equal(visible([{ condition: "screen", media_query: "x" }], hass), true); // unknown: shown
 
-// Markdown: the production header ("# Olá …" then a line with emoji).
+// Markdown: the production header ("# Hello …" then a line with emoji).
 const md = parseMarkdown("# Olá Zen Board · TV Sala\n ✨🏠 Visão geral da sua casa. 🏠✨"); // lang-ok
 assert.deepEqual(md, [
   { t: "h", n: 1, s: [{ t: "text", s: "Olá Zen Board · TV Sala" }] }, // lang-ok
