@@ -21,7 +21,7 @@ import types
 import zipfile
 from pathlib import Path
 
-SRC = Path(os.environ.get("SAMSTREAM_SRC", "samstream-src/samstream/lib/aiosamstream/src/aiosamstream"))
+SRC = Path(os.environ.get("SAMSTREAM_SRC", Path.home() / "Downloads/samstream-src/samstream/lib/aiosamstream/src/aiosamstream"))
 CERTS = Path.home() / "SamsungCertificate" / "zenboard"
 
 
