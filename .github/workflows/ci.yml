@@ -70,5 +70,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # brands: needs a PR to home-assistant/brands (wave 5).
-          ignore: brands
