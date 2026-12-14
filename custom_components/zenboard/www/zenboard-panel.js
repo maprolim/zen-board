@@ -17,6 +17,11 @@ const LINK = {
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const btn = (id) => {
+  const b = BUTTONS.find((x) => x.id === id);
+  return `<button type="button" class="ghost" data-btn="${id}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
+};
+const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
 const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
 
 // The doorbell dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
@@ -107,28 +112,21 @@ class ZenboardPanel extends HTMLElement {
         .step p { margin: 6px 0 0; }
         details { margin: 10px 0; }
         summary { cursor: pointer; font-size: 13px; }
-        .power { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
-        .power button { padding: 8px 12px; min-width: 44px; }
-        .power .pwr { font-size: 20px; border-radius: 50%; width: 44px; height: 44px; padding: 0; color: #fff; background: #1e88e5; }
+        /* Power button and remote: volume rocker, arrows with Home/OK/Back and Mute, channel rocker. */
+        .power { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+        .power[hidden], .power .pad[hidden] { display: none; }
+        .power button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
+        .power .pwr { font-size: 22px; border-radius: 50%; width: 56px; height: 56px; color: #fff; background: #1e88e5; }
         .power .pwr.on { background: #f5b800; color: #000; }
-        /* Remote layout: volume on the left, arrows with Home/OK/Back in the middle, channel on the right. */
-        .power .pad { display: grid; gap: 6px; grid-template-columns: repeat(5, 52px); grid-template-rows: repeat(3, 44px);
-                      grid-template-areas: "vu hm up bk cu" "mu lf ok rt ." "vd . dn . cd";
-                      padding: 8px; border-radius: 16px; background: var(--secondary-background-color); }
-        .power .pad button { padding: 0; min-width: 0; }
-        .power .pad button[data-btn=ok] { border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); }
-        .power [data-btn=vol_up] { grid-area: vu; }
-        .power [data-btn=vol_down] { grid-area: vd; }
-        .power [data-btn=mute] { grid-area: mu; }
-        .power [data-btn=ch_up] { grid-area: cu; }
-        .power [data-btn=ch_down] { grid-area: cd; }
-        .power [data-btn=up] { grid-area: up; }
-        .power [data-btn=down] { grid-area: dn; }
-        .power [data-btn=left] { grid-area: lf; }
-        .power [data-btn=right] { grid-area: rt; }
-        .power [data-btn=ok] { grid-area: ok; }
-        .power [data-btn=back] { grid-area: bk; }
-        .power [data-btn=home] { grid-area: hm; }
+        .power .pad { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-radius: 20px;
+                      background: var(--secondary-background-color); }
+        .power .dpad { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+        .power .dpad button[data-btn=ok] { border-radius: 50%; width: 44px; height: 44px; justify-self: center;
+                                           background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 15px; }
+        .power .rocker { display: flex; flex-direction: column; align-items: center; width: 44px; border-radius: 22px;
+                         background: var(--card-background-color); border: 1px solid var(--divider-color); }
+        .power .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
+        .power .rocker span { font-size: 11px; color: var(--secondary-text-color); }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -211,8 +209,11 @@ class ZenboardPanel extends HTMLElement {
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
         <div class="power" hidden>
           <button type="button" class="pwr" data-btn="power">⏻</button>
-          <div class="pad" hidden>${BUTTONS.map((b) => `<button type="button" class="ghost" data-btn="${b.id}"
-            title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`).join("")}</div>
+          <div class="pad" hidden>
+            ${rocker("vol_up", "vol_down", "VOL")}
+            <div class="dpad">${["home", "up", "back", "left", "ok", "right", "mute", "down"].map(btn).join("")}</div>
+            ${rocker("ch_up", "ch_down", "CH")}
+          </div>
         </div>
         <form class="row" style="margin:12px 0">
           <label>${t("Name")}<input name="name" maxlength="40" required value="${esc(tv.name)}" style="width:10em"></label>

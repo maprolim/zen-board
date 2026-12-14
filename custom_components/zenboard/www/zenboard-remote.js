@@ -3,11 +3,11 @@
 /** The remote buttons: id, label (a UI text, translated by the tab), glyph, and the key of `remote.send_command`.
  *  Volume and mute go through the media_player instead (see commandFor). */
 export const BUTTONS = [
-  { id: "vol_up", label: "Volume up", glyph: "🔊+" },
-  { id: "vol_down", label: "Volume down", glyph: "🔉−" },
+  { id: "vol_up", label: "Volume up", glyph: "+" },
+  { id: "vol_down", label: "Volume down", glyph: "−" },
   { id: "mute", label: "Mute", glyph: "🔇" },
-  { id: "ch_up", label: "Channel up", glyph: "CH+", key: "KEY_CHUP" },
-  { id: "ch_down", label: "Channel down", glyph: "CH−", key: "KEY_CHDOWN" },
+  { id: "ch_up", label: "Channel up", glyph: "+", key: "KEY_CHUP" },
+  { id: "ch_down", label: "Channel down", glyph: "−", key: "KEY_CHDOWN" },
   { id: "up", label: "Up", glyph: "▲", key: "KEY_UP" },
   { id: "left", label: "Left", glyph: "◀", key: "KEY_LEFT" },
   { id: "ok", label: "OK", glyph: "OK", key: "KEY_ENTER" },
