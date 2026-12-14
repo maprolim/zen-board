@@ -1,4 +1,6 @@
-# Zen Board
+<p align="center"><img src="custom_components/zenboard/brand/icon@2x.png" alt="Zen Board logo" width="128"></p>
+
+<h1 align="center">Zen Board</h1>
 
 Home Assistant dashboards on Samsung Tizen TVs whose built-in browser cannot run Home Assistant's frontend.
 You design the TV's dashboard in Home Assistant, from your computer, with Home Assistant's own editor; the TV
