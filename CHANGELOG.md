@@ -3,9 +3,9 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
-## 0.1.0
+## 0.3.0
 
-First stable release.
+First stable release (earlier versions were test pre-releases).
 
 - **Integration**: Zen Board sidebar tab; link a TV by the code it shows; one non-admin, local-only Home Assistant
   user per TV, deleted on unlink; per-TV profile (resolution, zoom, safe border, fill width) with overrides; one

@@ -27,7 +27,7 @@ body:
     id: versions
     attributes:
       label: Home Assistant, Zen Board and add-on versions
-      description: e.g. HA 2026.12.2, Zen Board 0.1.0, add-on 0.1.0, installation type (OS, Supervised...)
+      description: e.g. HA 2026.12.2, Zen Board 0.3.0, add-on 0.1.0, installation type (OS, Supervised...)
     validations:
       required: true
   - type: textarea
