@@ -80,6 +80,12 @@ def test_clean_profile_bounds():
             L.clean_profile(bad)
 
 
+def test_clean_profile_link():
+    assert L.clean_profile({"link": "wired"}) == {"link": "wired"}
+    assert L.clean_profile({"link": "wireless"}) == {"link": "wireless"}
+    assert L.clean_profile({"link": "lte"}) == {}  # unknown values are dropped, the tab shows "unknown"
+
+
 def test_effective_profile_and_overrides():
     prof = {"resolution": [1920, 1080], "zoom": 1.0}
     assert L.effective_profile(prof, {})["safe_area"] == 0.05  # default
