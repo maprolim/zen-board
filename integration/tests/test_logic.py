@@ -98,3 +98,27 @@ def test_slugs():
     assert L.slugify("Crème Brûlée!") == "creme_brulee"  # lang-ok: accents on purpose
     assert L.slugify("***") == "tv"
     assert L.unique_slug("Den", {"den", "den_2"}) == "den_3"
+
+
+def test_clean_doorbell():
+    c = L.clean_doorbell({"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+                          "minutes": 3, "when_off": True})
+    assert c == {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+                 "minutes": 3, "when_off": True, "when_on": False}
+    assert L.clean_doorbell({}) == L.DOORBELL_DEFAULT
+    for bad in ({"player": "light.x"}, {"entity": "switch.x"}, {"dashboard": "../x"}, {"minutes": 0},
+                {"minutes": True}, {"when_on": "yes"}, []):
+        with pytest.raises(ValueError):
+            L.clean_doorbell(bad)
+
+
+def test_doorbell_rings_on_the_right_changes():
+    assert L.rang("off", "on", "binary_sensor")
+    assert not L.rang("on", "off", "binary_sensor")
+    assert not L.rang("off", "unavailable", "binary_sensor")
+    assert not L.rang("unavailable", "off", "binary_sensor")
+    assert L.rang(None, "on", "input_boolean")
+    # An event entity's state is the time of its last event: every new one rings.
+    assert L.rang("2026-01-01T10:00:00", "2026-01-01T10:00:09", "event")
+    assert not L.rang("unknown", "unknown", "event")
+    assert not L.rang("2026-01-01T10:00:00", "unavailable", "event")

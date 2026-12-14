@@ -182,3 +182,70 @@ async def test_tv_reports_its_profile(hass, hass_client_no_auth, hass_ws_client)
     await tv.send_json({"id": 3, "type": "zenboard/report", "tv": "other", "profile": {"zoom": 3}})
     assert (await tv.receive_json())["success"] is False
     assert stored["profile"]["zoom"] == 1.5
+
+
+async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    import custom_components.zenboard as zenboard
+
+    entry = await _setup(hass)
+    zb = hass.data["zenboard"]
+    admin = await hass_ws_client(hass)
+    tv_id, token = await _link(await hass_client_no_auth(), admin)
+    tv = await hass_ws_client(hass, access_token=token)
+    await tv.send_json({"id": 1, "type": "zenboard/profile/subscribe"})  # the app is connected: no launch retries
+    assert (await tv.receive_json())["success"]
+
+    turn_on = async_mock_service(hass, "media_player", "turn_on")
+    play = async_mock_service(hass, "media_player", "play_media")
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2  # the TV never turns "on" here: do not wait for it
+    turn_off = async_mock_service(hass, "media_player", "turn_off")
+    door = {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+            "minutes": 2, "when_off": True, "when_on": True}
+    await admin.send_json({"id": 2, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "minutes": 999}})
+    assert (await admin.receive_json())["error"]["code"] == "invalid"
+    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "doorbell": door})
+    assert (await admin.receive_json())["success"]
+
+    # Case A: TV off -> turned on, doorbell dashboard shown, a key press keeps it on.
+    hass.states.async_set("media_player.tv", "off")
+    hass.states.async_set("binary_sensor.bell", "off")
+    hass.states.async_set("binary_sensor.bell", "on")
+    await hass.async_block_till_done()
+    assert len(turn_on) == 1
+    assert zb.show[tv_id] == {"dashboard": "zenboard-door", "auto_off": True}
+    assert zb.profile(tv_id)["doorbell"] == "zenboard-door" and tv_id in zb.timers
+    await tv.send_json({"id": 4, "type": "zenboard/doorbell/keep"})
+    assert (await tv.receive_json())["success"]
+    assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
+    await zb.finish(tv_id)  # the countdown would do this: no auto-off after a key press
+    assert not turn_off and tv_id not in zb.show
+
+    # Case A to the end: nobody touched the remote.
+    hass.states.async_set("binary_sensor.bell", "off")
+    hass.states.async_set("binary_sensor.bell", "on")
+    await hass.async_block_till_done()
+    await zb.finish(tv_id)
+    assert len(turn_off) == 1 and zb.profile(tv_id)["doorbell"] is None
+
+    # Case B: TV on -> dashboard shown, no timer, Back dismisses it.
+    hass.states.async_set("media_player.tv", "on")
+    hass.states.async_set("binary_sensor.bell", "off")
+    hass.states.async_set("binary_sensor.bell", "on")
+    await hass.async_block_till_done()
+    assert len(turn_on) == 2 and len(play) == 1 and play[0].data["media_content_id"] == zenboard.APP_ID
+    assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
+    await tv.send_json({"id": 5, "type": "zenboard/doorbell/dismiss"})
+    assert (await tv.receive_json())["success"]
+    assert tv_id not in zb.show
+
+    # Case off: nothing happens.
+    await admin.send_json({"id": 6, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "when_on": False}})
+    assert (await admin.receive_json())["success"]
+    hass.states.async_set("binary_sensor.bell", "off")
+    hass.states.async_set("binary_sensor.bell", "on")
+    await hass.async_block_till_done()
+    assert tv_id not in zb.show
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

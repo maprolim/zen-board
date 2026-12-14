@@ -59,6 +59,7 @@ the TV, and the editor and the tab warn about it. Full list: [docs/tv-mvp.md](do
 
 - `custom:` cards do not run on the TV; only the ones above are redrawn.
 - Locks, covers, valves, sirens and alarms only act with an explicit `tap_action` in the card.
+- Doorbell: when it rings, the TV turns on (or switches) to a dashboard with the cameras. See [docs/doorbell.md](docs/doorbell.md).
 - Camera video: smooth (go2rtc MSE) for Frigate cameras up to 1080p, MJPEG otherwise. See [docs/camera-video.md](docs/camera-video.md).
 - Samsung developer certificates last about one year; the installer warns 30 days before and reinstalls with new ones.
 - A factory reset of the TV removes developer mode and the app.

@@ -7,7 +7,7 @@ import { authOk, connect, keepAlive, makeHass } from "./ha";
 import { normalizeUrl, Pairing, probe, PROTOCOL, relocate, scan, showCode, startPairing } from "./link";
 import { focusEl, focusFirst, listen } from "./nav";
 import { getToken, setToken } from "./token";
-import { deviceId, exitApp, tvIp, tvProfile } from "./tv";
+import { deviceId, exitApp, hideApp, tvIp, tvProfile } from "./tv";
 import { setLanguage, t } from "../../core/src/i18n.ts";
 
 setLanguage(navigator.language);
@@ -270,6 +270,21 @@ async function dashboard() {
     requestAnimationFrame(() => ((queued = false), painted && painted.update()));
   }, confirmBox);
 
+  // Doorbell: a key press while the doorbell woke the TV tells HA someone is watching (no auto-off). Back leaves
+  // the dashboard: hide the app to return to what was on screen before (Tizen), else show the TV's own dashboard.
+  let ringing = false;
+  let autoOff = false;
+  document.addEventListener("keydown", () => {
+    if (!autoOff) return;
+    autoOff = false;
+    conn.sendMessagePromise({ type: "zenboard/doorbell/keep" }).catch(() => {});
+  });
+  function dismissRing() {
+    ringing = false;
+    conn.sendMessagePromise({ type: "zenboard/doorbell/dismiss" }).catch(() => {});
+    if (!hideApp()) load();
+  }
+
   // One draw at a time; a change that arrives meanwhile draws again after it.
   let loading = false;
   let again = false;
@@ -313,14 +328,18 @@ async function dashboard() {
       message(p.name || "Zen Board", t("TV linked!"), t("Now create this TV's dashboard in the Zen Board tab, on the computer."));
       return;
     }
-    const cfg: any = await conn.sendMessagePromise({ type: "lovelace/config", url_path: p.dashboard });
+    // The doorbell rang: its dashboard replaces the TV's own until Back (or until HA turns the TV off).
+    const dash: string = p.doorbell || p.dashboard;
+    ringing = !!p.doorbell;
+    autoOff = !!p.auto_off;
+    const cfg: any = await conn.sendMessagePromise({ type: "lovelace/config", url_path: dash });
     hass.maxLive = p.max_live_video != null ? p.max_live_video : 1;
     const views: any[] = cfg.views || [];
     const view = views.filter((v) => v.type === "custom:zenboard-tv-view")[0] || views.filter((v) => v.sections)[0];
     if (!view) {
       painted = undefined;
       hass.watch([]);
-      message(p.name || "Zen Board", t("The dashboard {dashboard} has no sections view.", { dashboard: p.dashboard }), t("Edit the dashboard in Home Assistant."));
+      message(p.name || "Zen Board", t("The dashboard {dashboard} has no sections view.", { dashboard: dash }), t("Edit the dashboard in Home Assistant."));
       return;
     }
     // Same math as the TV view in the editor: TV size in CSS px = resolution / zoom, safe area inside it.
@@ -354,6 +373,7 @@ async function dashboard() {
     if (focusedIndex >= 0 && again) focusEl(again);
     else focusFirst();
     onBack = () => {
+      if (ringing) return dismissRing(); // the doorbell dashboard: Back leaves it
       // Back: first to the top of the dashboard, then out of the app.
       if (area.scrollTop > 0 || document.activeElement !== items[0]) {
         area.scrollTop = 0;
