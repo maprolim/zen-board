@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zen Board Installer</title>
+<style>
+  :root { --bg: #f5f5f5; --card: #fff; --text: #212121; --muted: #6b6b6b; --line: #e0e0e0; --accent: #03a9f4; --ok: #2e7d32; --warn: #ef6c00; --bad: #c62828; --code: #f0f0f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --card: #1c1c1c; --text: #e1e1e1; --muted: #9b9b9b; --line: #333; --code: #2a2a2a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 Roboto, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; font-weight: 400; margin: 8px 0 16px; }
+  h2 { font-size: 17px; font-weight: 500; margin: 0 0 12px; }
+  section { background: var(--card); border-radius: 12px; border: 1px solid var(--line); padding: 16px; margin-bottom: 16px; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 7px 14px; background: var(--accent); color: #fff; cursor: pointer; margin: 2px 4px 2px 0; }
+  button.flat { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .tv { border-top: 1px solid var(--line); padding: 12px 0; }
+  .tv:first-of-type { border-top: 0; }
+  .tv b { font-size: 15px; }
+  .hint { background: var(--code); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  code, pre { background: var(--code); border-radius: 6px; padding: 2px 6px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  pre { padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; }
+  #log { max-height: 260px; overflow: auto; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 12px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="title">Zen Board Installer</h1>
+
+  <section>
+    <h2 data-t="tvs_title">TVs</h2>
+    <div id="tvs" class="muted" data-t="loading">Loading...</div>
+    <div class="row" style="margin-top:12px">
+      <button id="discover" data-t="discover">Search the network</button>
+      <input id="ip" placeholder="192.168.1.50" size="15">
+      <button id="add" class="flat" data-t="add_ip">Add by IP</button>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-t="certs_title">Samsung certificates</h2>
+    <div id="certs"></div>
+    <div class="row">
+      <button id="signin" data-t="signin">Sign in to Samsung</button>
+      <button id="show-import" class="flat" data-t="import">Import .p12 files</button>
+      <button id="show-export" class="flat" data-t="export">Export</button>
+    </div>
+    <div id="signin-box" class="hidden"></div>
+    <form id="import-box" class="hidden">
+      <p class="muted" data-t="import_help">Certificates made with Tizen Studio (author.p12 and distributor.p12). The password is only used to open the file; it is not stored.</p>
+      <div class="row">
+        <select name="role"><option value="author" data-t="author">Author</option><option value="distributor" data-t="distributor">Distributor</option></select>
+        <input type="file" name="file" accept=".p12,.pfx" required>
+        <input type="password" name="password" autocomplete="off" data-tp="password">
+        <button type="submit" data-t="import_one">Import</button>
+      </div>
+    </form>
+    <form id="export-box" class="hidden">
+      <p class="muted" data-t="export_help">Download a copy (.p12) protected by a password you choose.</p>
+      <div class="row">
+        <select name="role"><option value="author" data-t="author">Author</option><option value="distributor" data-t="distributor">Distributor</option></select>
+        <input type="password" name="password" autocomplete="new-password" data-tp="new_password">
+        <button type="submit" data-t="download">Download</button>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <h2 data-t="app_title">Zen Board TV app</h2>
+    <div id="app" class="muted"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="muted"><span data-t="upload_label">Use a local package instead (.wgt):</span> <input type="file" id="upload" accept=".wgt"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2 data-t="log_title">Activity</h2>
+    <pre id="log" class="muted"></pre>
+  </section>
+</main>
+<script src="static/app.js"></script>
+</body>
+</html>

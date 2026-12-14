@@ -1,0 +1,32 @@
+name: Add-on
+
+on:
+  push:
+    branches: [main]
+    paths: ["addon/**", "repository.yaml", ".github/workflows/addon.yml"]
+  pull_request:
+    paths: ["addon/**", "repository.yaml", ".github/workflows/addon.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Installer add-on (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # The add-on image runs Alpine 3.21's Python 3.12.
+          python-version: "3.12"
+      - run: pip install aiohttp cryptography pytest pytest-asyncio
+      - run: python -m pytest -v
+        working-directory: addon
+
+  lint:
+    name: Add-on config lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: frenck/action-addon-linter@v2
+        with:
+          path: ./addon

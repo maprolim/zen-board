@@ -1,0 +1,10 @@
+configuration:
+  app_channel:
+    name: Canal do app  # lang-ok
+    description: "stable: a última versão publicada. beta: também as versões de teste."  # lang-ok
+  idle_minutes:
+    name: Parar após minutos parado  # lang-ok
+    description: O add-on se desliga sozinho após esse tempo sem uso, para não ocupar memória. 0 mantém ligado.  # lang-ok
+  release_repo:
+    name: Repositório das versões  # lang-ok
+    description: Repositório do GitHub (dono/nome) de onde o pacote do app é baixado. Mude só se usar um fork.  # lang-ok

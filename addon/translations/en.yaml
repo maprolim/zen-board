@@ -1,0 +1,10 @@
+configuration:
+  app_channel:
+    name: App channel
+    description: "stable: the latest release. beta: also pre-releases (for testing)."
+  idle_minutes:
+    name: Stop after idle minutes
+    description: The add-on stops itself after this many minutes without use, so it uses no memory while idle. 0 keeps it running.
+  release_repo:
+    name: Release repository
+    description: GitHub repository (owner/name) the app package is downloaded from. Change it only for a fork.
