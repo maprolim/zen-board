@@ -16,6 +16,7 @@ MAX_PENDING = 20
 MAX_PENDING_PER_IP = 3
 MAX_BAD_CODES = 5  # wrong codes typed in a row before linking is locked
 LOCK_SECONDS = 60
+PROTOCOL = 1  # TV <-> integration protocol; bump on breaking changes (docs/link-protocol.md)
 
 DEFAULT_CARDS = [
     "heading", "tile", "entities", "button", "glance", "grid",
@@ -26,6 +27,7 @@ DEFAULTS = {
     "zoom": 1.0,
     "safe_area": 0.05,
     "max_live_video": 1,
+    "fill_width": True,  # sections share the whole usable width instead of HA's 500 px column cap
     "cards": DEFAULT_CARDS,
 }
 
@@ -166,6 +168,10 @@ def clean_overrides(raw: dict) -> dict:
             out[key] = _num(v, 0.5, 4)
         elif key == "safe_area":
             out[key] = _num(v, 0, 0.2)
+        elif key == "fill_width":
+            if not isinstance(v, bool):
+                raise ValueError("fill_width must be true or false")
+            out[key] = v
         elif key == "aspect":
             if not isinstance(v, str) or not re.fullmatch(r"\d{1,2}:\d{1,2}", v) or "0" in v.split(":"):
                 raise ValueError("aspect as W:H, e.g. 16:9")
@@ -178,7 +184,7 @@ def clean_overrides(raw: dict) -> dict:
 def effective_profile(profile: dict, overrides: dict) -> dict:
     """Defaults < what the TV reported < what the user set."""
     out = {**DEFAULTS, **profile}
-    for key in ("zoom", "safe_area"):
+    for key in ("zoom", "safe_area", "fill_width"):
         if overrides.get(key) is not None:
             out[key] = overrides[key]
     if overrides.get("aspect"):

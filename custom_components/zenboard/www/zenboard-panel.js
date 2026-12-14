@@ -37,6 +37,27 @@ class ZenboardPanel extends HTMLElement {
     }
     this._render(tvs, note);
     for (const tv of tvs) this._warnings(tv);
+    // Connected state, live: the integration sends the profile again when the TV connects or drops.
+    this._unwatch();
+    this._subs = tvs.map((tv) => this._hass.connection.subscribeMessage((p) => this._status(tv.id, p.connected),
+      { type: "zenboard/profile/subscribe", tv: tv.id }));
+  }
+
+  _unwatch() {
+    for (const s of this._subs || []) s.then((off) => off()).catch(() => {});
+    this._subs = [];
+  }
+
+  disconnectedCallback() {
+    this._unwatch();
+    this._hass = null; // the next hass loads again
+  }
+
+  _status(id, on) {
+    const el = this.querySelector(`[data-tv="${id}"] .status`);
+    if (!el) return;
+    el.textContent = on ? t("connected") : t("not connected");
+    el.className = `status ${on ? "on" : ""}`;
   }
 
   _render(tvs, note) {
@@ -60,6 +81,10 @@ class ZenboardPanel extends HTMLElement {
         .note:empty { display: none; }
         .warn { color: var(--warning-color, #b70); font-size: 13px; white-space: pre-line; }
         h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 18px; margin: 0 0 4px; }
+        .status { font-size: 13px; font-weight: normal; padding: 2px 8px; border-radius: 10px; vertical-align: middle;
+                  background: var(--secondary-background-color); color: var(--secondary-text-color); }
+        .status.on { background: var(--success-color, #2e7d32); color: #fff; }
+        label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
         <h1>Zen Board</h1>
@@ -92,10 +117,12 @@ class ZenboardPanel extends HTMLElement {
       .filter(Boolean).join(" · ") || t("the TV gave no details");
     return `
       <div class="card" data-tv="${esc(tv.id)}">
-        <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span></h2>
+        <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span>
+          <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
         <form class="row" style="margin:12px 0">
+          <label>${t("Name")}<input name="name" maxlength="40" required value="${esc(tv.name)}" style="width:10em"></label>
           <label>${t("Aspect ratio")}<select name="aspect">${ASPECTS.map((a) =>
             `<option value="${a}" ${(o.aspect || "") === a ? "selected" : ""}>${a || t("the TV's")}</option>`).join("")}
           </select></label>
@@ -104,6 +131,8 @@ class ZenboardPanel extends HTMLElement {
           <label>${t("Safe border (%)")}<input name="safe" type="number" step="0.5" min="0" max="20"
             value="${o.safe_area != null ? o.safe_area * 100 : ""}"
             placeholder="${Math.round((p.safe_area ?? 0.05) * 100)} (TV)" style="width:7em"></label>
+          <label class="check" title="${t("Off: sections stop at Home Assistant's maximum column width, leaving empty sides.")}">
+            <input type="checkbox" name="fill" ${e.fill_width !== false ? "checked" : ""}>${t("Fill the TV width")}</label>
           <button class="ghost">${t("Save profile")}</button>
         </form>
         <div class="row">
@@ -125,7 +154,9 @@ class ZenboardPanel extends HTMLElement {
     if (f.get("name").trim()) msg.name = f.get("name").trim();
     try {
       const tv = await this._ws(msg);
-      this._load(t('TV "{name}" linked. Now create its dashboard.', { name: tv.name }));
+      this._load(tv.dashboard
+        ? t('TV "{name}" linked again. It keeps its dashboard /{path}.', { name: tv.name, path: tv.dashboard })
+        : t('TV "{name}" linked. Now create its dashboard.', { name: tv.name }));
     } catch (e) {
       this.querySelector("#note").textContent = ERRORS[e.code] ? t(ERRORS[e.code]) : t("Error: {error}", { error: e.message });
     }
@@ -135,11 +166,14 @@ class ZenboardPanel extends HTMLElement {
     ev.preventDefault();
     const f = new FormData(ev.target);
     const num = (v, k = 1) => (v === "" ? null : Number(v) / k);
+    const name = f.get("name").trim();
     try {
-      await this._ws({ type: "zenboard/update", tv: tv.id, overrides: {
+      // fill_width is on by default: store only "off", so clearing it follows the default again.
+      await this._ws({ type: "zenboard/update", tv: tv.id, ...(name && name !== tv.name ? { name } : {}), overrides: {
         aspect: f.get("aspect") || null, zoom: num(f.get("zoom")), safe_area: num(f.get("safe"), 100),
+        fill_width: f.get("fill") ? null : false,
       } });
-      this._load(t('Profile of "{name}" saved. Reload the dashboard to see the new frame.', { name: tv.name }));
+      this._load(t('Profile of "{name}" saved. The dashboard and the TV update by themselves.', { name: name || tv.name }));
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }

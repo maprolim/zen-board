@@ -35,7 +35,15 @@ TV                                        HA (integration)                    Us
  | zenboard/profile -> profile + dashboard|
 ```
 
-### 1. `POST /api/zenboard/pair` (no authentication)
+## Protocol version
+
+The TV app and the integration speak protocol **1** (`logic.PROTOCOL`). The TV sends `"protocol": 1` on `/pair`
+(missing means 1, as the MVP app did); the pairing response and the profile carry `"protocol": 1` too. Any other
+number on `/pair` gets `409 {"message": ..., "protocol": 1}`; a profile with another `protocol` means the
+integration changed. In both cases the TV shows "update needed" instead of breaking silently. The number only goes
+up on a change that an older TV app or integration cannot handle.
+
+### 1. `POST /api/zenboard/pair` (no authentication, local network only)
 
 Body (JSON; the TV should send `Content-Type: text/plain` so the request needs no CORS *preflight*):
 
@@ -43,6 +51,7 @@ Body (JSON; the TV should send `Content-Type: text/plain` so the request needs n
 {
   "device_id": "DUID or another stable TV id",
   "name": "Living room",
+  "protocol": 1,
   "profile": {
     "model": "QN55Q80R", "tizen": "5.0", "firmware": "...", "chromium": 63,
     "resolution": [1920, 1080], "memory_mb": 2560,
@@ -59,11 +68,13 @@ the default (`logic.DEFAULTS`: 1920×1080, zoom 1, 5% border, 1 live video, the 
 Response `200`:
 
 ```json
-{"pair_id": "...", "secret": "...", "code": "K7MP3Q", "expires_in": 600, "poll_interval": 2}
+{"pair_id": "...", "secret": "...", "code": "K7MP3Q", "expires_in": 600, "poll_interval": 2, "protocol": 1}
 ```
 
 The TV shows the code as `K7M-P3Q`. The alphabet has no `0 O 1 I L` (read from across the room).
-`400` if the body is invalid; `429` if there are too many pending.
+`400` if the body is invalid; `409` on a protocol mismatch; `429` if there are too many pending; `403` if the
+request does not come from the local network (private, loopback or link-local address) or comes through
+Nabu Casa's remote connection. The same `403` applies to `/pair/status`.
 
 ### 2. `POST /api/zenboard/pair/status` (no authentication)
 
@@ -85,6 +96,25 @@ Errors: `bad_code` (wrong or expired), `locked` (too many wrong ones in a row).
 HA's normal WebSocket (`/api/websocket`, `{"type": "auth", "access_token": ...}`), as in the TV spike.
 Then `{"type": "zenboard/profile"}` without `tv` returns the TV's own effective profile and its `dashboard`
 (`url_path`, or `null` if not created yet). With the `url_path`, the TV reads `lovelace/config` and draws.
+
+### 5. Live profile: `zenboard/profile/subscribe`
+
+`{"id": 7, "type": "zenboard/profile/subscribe"}` (the TV, without `tv`) or with `"tv": "<id>"` (the editor view,
+the tab). HA answers with a plain `result`, then sends the whole profile as an event right away and again on every
+change: zoom, border, aspect, fill width, name, dashboard, relinking, and the TV connecting or dropping.
+
+```json
+{"id": 7, "type": "event", "event": {
+  "protocol": 1, "tv": "living_room", "name": "Living room", "dashboard": "zenboard-living-room",
+  "connected": true, "resolution": [1920, 1080], "zoom": 1.0, "safe_area": 0.05, "fill_width": true,
+  "max_live_video": 1, "cards": ["..."], "model": "...", "tizen": "5.0"}}
+```
+
+**For the TV app (session T):** subscribe instead of calling `zenboard/profile` once, treat every event as the
+new profile (re-lay out the screen; read `lovelace/config` again if `dashboard` changed), and keep the
+subscription open. **Holding it is the "connected" signal**: while the TV's own subscription is open, `connected`
+is `true` in the tab; when the WebSocket closes, HA drops it and the tab shows "not connected". `zenboard/profile`
+(one-shot) still works and returns the same fields.
 
 ## The credential
 
@@ -108,7 +138,7 @@ Then `{"type": "zenboard/profile"}` without `tv` returns the TV's own effective 
 | Flooding HA with requests | At most 3 pending per IP (the oldest drops: a TV that restarts does not get stuck) and 20 in total (`429`). All in memory, gone when HA restarts |
 | The TV sending a malicious profile | Only known fields, with type and limit. The panel escapes the TV's name and texts before showing them |
 | Token leak | User without admin, local network only; unlinking revokes it |
-| Unauthenticated endpoint on the internet (Nabu Casa) | It only creates pending entries; nothing happens unless the admin types the code. See "Later" |
+| Unauthenticated endpoint on the internet (Nabu Casa, port forwarding) | Both pairing endpoints answer `403` unless the request comes from a local address and not through Nabu Casa. Even then it only creates pending entries; nothing happens unless the admin types the code |
 
 The token travels over HTTP on the LAN, like all of HA without TLS. Whoever uses local HTTPS has HTTPS here too.
 
@@ -117,10 +147,15 @@ The token travels over HTTP on the LAN, like all of HA without TLS. Whoever uses
 - Kept in HA's `Store` (`.storage/zenboard.tvs`, part of the backup): `name`, `device_id`, `user_id`, `profile`
   (what the TV said), `overrides` (what the user changed), `dashboard`, `linked_at`.
 - Effective profile = default < what the TV said < what the user set in the tab (`logic.effective_profile`).
-- Overrides in the tab: **aspect** (`16:9`, `16:10`, `21:9`, `4:3`; keeps the width and recomputes the height),
-  **zoom** and **safe border**. An empty field goes back to the TV's value.
-- The TV view (`custom:zenboard-tv-view`) asks `zenboard/profile` with the view's `tv` and draws the frame with the
-  effective profile. If the view has `zenboard.zoom`/`safe_area` in its own YAML, those win (from the spike).
+- Overrides in the tab: **name** (also renames the TV's HA user), **aspect** (`16:9`, `16:10`, `21:9`, `4:3`; keeps
+  the width and recomputes the height), **zoom**, **safe border** and **fill width**. An empty field goes back to
+  the TV's value.
+- **Fill width** (`fill_width`, default `true`): the sections share the whole usable width (screen minus safe border)
+  instead of stopping at HA's 500 px column cap, and the cards grow with them. The rule is
+  `columnMaxWidth`/`gridMaxWidth` in `core/src/layout.ts`; the editor frame applies the same rule through
+  `--ha-view-sections-column-max-width`. Off: the grid looks like HA's plain `sections` view, centered.
+- The TV view (`custom:zenboard-tv-view`) subscribes to `zenboard/profile/subscribe` with the view's `tv` and draws
+  the frame with the effective profile, again on every change (no reload). If the view has `zenboard.zoom`/`safe_area` in its own YAML, those win (from the spike).
 
 ## Dashboard per TV
 
@@ -144,8 +179,22 @@ With the simulator (`python integration/tools/tv_sim.py http://<ha>:8123`) and t
 | Linking the same TV again | HA closes the old token's connection; the new one gets the `dashboard` and the overrides |
 | Unlink (and delete the dashboard) | HA closes the TV's connection right away; no "Zen Board" user, TV or dashboard is left |
 
-Not tested: removing the integration (deletes the TVs' users). A real TV app was tested later (`docs/tv-mvp.md`):
-CORS is not a problem on Tizen.
+A real TV app was tested later (`docs/tv-mvp.md`): CORS is not a problem on Tizen.
+
+Wave 4 (session G, 2026-12-13, HA 2026.12.2), with the simulator speaking protocol 1 and the live subscription:
+
+| Step | Result |
+|---|---|
+| `/pair` with `protocol: 2` | `409` with `protocol: 1` |
+| Simulator linked | the tab shows "connected" by itself; it turns "not connected" when the simulator drops |
+| Rename + fill width off in the tab | the simulator gets an event with the new name and `fill_width: false`; the HA user is renamed |
+| Relinking the same TV (with a dashboard) | "linked again. It keeps its dashboard /…", the old connection closes |
+| Zoom 1.25 + fill width off from the tab, editor open | the frame re-lays out without a reload; on again, the sections fill the safe area |
+| Card and section ⋮ menus in the frame | open at normal size, next to the button |
+| Unlink + delete the test dashboard | only the author's TV, user and dashboard are left |
+
+Removing the integration (deletes the TVs' users and tokens and the storage) is covered by
+`integration/tests/test_init.py` in CI, not run on production.
 
 ## How to install on HA OS without Samba/SSH
 
@@ -157,10 +206,6 @@ or the config flow through MCP). Changes only in `www/` need no restart (reload 
 
 ## Later
 
-- After relinking a TV that already has a dashboard, the tab still says "create its dashboard" (text).
 - Confirm the TV's model/IP in the tab before linking (today the code is enough).
-- Per-IP request rate limit over time (today it is by pending entries) and block the endpoint from outside the LAN.
-- Rename the TV in the tab (the `zenboard/update` WS accepts `name`, the field is missing) and keep the HA user's name in step.
-- The view updating by itself when the profile changes (today: reload the page).
-- Show in the tab whether the TV is connected right now.
+- Per-IP request rate limit over time (today it is by pending entries).
 - Refresh token instead of a long-lived token, if the TV app can talk to `/auth/token`.

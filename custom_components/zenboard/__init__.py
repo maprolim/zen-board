@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import timedelta
+from ipaddress import ip_address
 from pathlib import Path
 
 import voluptuous as vol
@@ -14,17 +15,23 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.http import KEY_HASS
+from homeassistant.helpers.network import is_cloud_connection
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util.network import is_local
 
-from .logic import LinkError, Pairing, clean_overrides, clean_profile, effective_profile, unique_slug
+from .logic import (
+    PROTOCOL, LinkError, Pairing, clean_overrides, clean_profile, effective_profile, unique_slug,
+)
 
 DOMAIN = "zenboard"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 STATIC = "/zenboard_static"
 VIEW_JS = f"{STATIC}/zenboard-tv-view.js?v={VERSION}"
 TOKEN_DAYS = 3650  # revoked by unlinking (the TV's user is deleted), not by time
+SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
 
 
 class ZenBoard:
@@ -33,6 +40,22 @@ class ZenBoard:
         self.store = Store(hass, 1, f"{DOMAIN}.tvs")
         self.tvs: dict[str, dict] = {}
         self.pairing = Pairing()
+        self.online: dict[str, int] = {}  # tv_id -> profile subscriptions held by the TV itself
+
+    @callback
+    def changed(self, tv_id: str) -> None:
+        async_dispatcher_send(self.hass, SIGNAL, tv_id)
+
+    def connected(self, tv_id: str) -> bool:
+        return self.online.get(tv_id, 0) > 0
+
+    def profile(self, tv_id: str) -> dict:
+        """What `zenboard/profile` and its subscription send."""
+        tv = self.tvs[tv_id]
+        return {
+            "protocol": PROTOCOL, "tv": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
+            "connected": self.connected(tv_id), **effective_profile(tv["profile"], tv["overrides"]),
+        }
 
     async def load(self) -> None:
         self.tvs = ((await self.store.async_load()) or {}).get("tvs", {})
@@ -47,6 +70,7 @@ class ZenBoard:
             "id": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
             "linked_at": tv["linked_at"], "profile": tv["profile"], "overrides": tv["overrides"],
             "effective": effective_profile(tv["profile"], tv["overrides"]),
+            "connected": self.connected(tv_id),
         }
 
     async def link(self, code: str, name: str | None) -> str:
@@ -76,6 +100,7 @@ class ZenBoard:
         )
         tv["user_id"] = user.id
         self.save()
+        self.changed(tv_id)
         self.pairing.complete(
             p, {"tv_id": tv_id, "access_token": self.hass.auth.async_create_access_token(refresh)},
             time.time(),
@@ -92,6 +117,15 @@ class ZenBoard:
             await self.hass.auth.async_remove_user(user)
 
 
+def _from_lan(request) -> bool:
+    """The pairing endpoints need no login: answer only on the local network, never through Nabu Casa."""
+    try:
+        ip = ip_address(request.remote)
+    except ValueError:
+        return False
+    return is_local(ip) and not is_cloud_connection(request.app[KEY_HASS])
+
+
 def _cors(resp):
     # Unauthenticated, cookie-free endpoints: the TV app's origin is not a web origin we can list.
     resp.headers["Access-Control-Allow-Origin"] = "*"
@@ -104,21 +138,27 @@ class PairView(HomeAssistantView):
     requires_auth = False
 
     async def post(self, request):
+        if not _from_lan(request):
+            return _cors(self.json_message("local network only", 403))
         zb: ZenBoard = request.app[KEY_HASS].data[DOMAIN]
         try:
             body = await request.json()
+            protocol = int(body.get("protocol", PROTOCOL))  # TVs from before the field speak protocol 1
             device_id = str(body["device_id"])[:64]
             name = str(body.get("name") or "TV")[:40]
             profile = clean_profile(body.get("profile", {}))
         except (ValueError, KeyError, TypeError) as err:
             return _cors(self.json_message(f"invalid request: {err}", 400))
+        if protocol != PROTOCOL:
+            return _cors(self.json({"message": "protocol mismatch: update the TV app or the integration",
+                                    "protocol": PROTOCOL}, 409))
         try:
             p = zb.pairing.start(request.remote or "?", device_id, name, profile, time.time())
         except LinkError:
             return _cors(self.json_message("too many pending codes, try again shortly", 429))
         return _cors(self.json({
             "pair_id": p.pair_id, "secret": p.secret, "code": p.code,
-            "expires_in": int(p.expires - time.time()), "poll_interval": 2,
+            "expires_in": int(p.expires - time.time()), "poll_interval": 2, "protocol": PROTOCOL,
         }))
 
 
@@ -128,6 +168,8 @@ class PairStatusView(HomeAssistantView):
     requires_auth = False
 
     async def post(self, request):
+        if not _from_lan(request):
+            return _cors(self.json_message("local network only", 403))
         zb: ZenBoard = request.app[KEY_HASS].data[DOMAIN]
         try:
             body = await request.json()
@@ -147,7 +189,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
-        for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_profile):
+        for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_profile, ws_profile_subscribe):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -162,7 +204,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     frontend.async_remove_panel(hass, DOMAIN)
     frontend.remove_extra_js_url(hass, VIEW_JS)
-    hass.data.pop(DOMAIN, None)
+    if zb := hass.data.pop(DOMAIN, None):  # write a pending delayed save now: removal reads the store
+        await zb.store.async_save({"tvs": zb.tvs})
     return True
 
 
@@ -226,8 +269,8 @@ async def ws_unlink(hass, connection, msg):
      vol.Optional("overrides"): dict}
 )
 @websocket_api.require_admin
-@callback
-def ws_update(hass, connection, msg):
+@websocket_api.async_response
+async def ws_update(hass, connection, msg):
     if not (zb := _zb(hass, connection, msg)):
         return
     tv = zb.tvs[msg["tv"]]
@@ -240,24 +283,59 @@ def ws_update(hass, connection, msg):
     for key in ("name", "dashboard"):
         if key in msg:
             tv[key] = msg[key]
+    if "name" in msg and (user := await hass.auth.async_get_user(tv["user_id"])):
+        await hass.auth.async_update_user(user, name=f"Zen Board · {msg['name']}")
     zb.save()
+    zb.changed(msg["tv"])
     connection.send_result(msg["id"], zb.public(msg["tv"]))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "zenboard/profile", vol.Optional("tv"): str})
-@callback
-def ws_profile(hass, connection, msg):
-    """Effective profile of a TV. Without `tv`, the TV whose user is asking (the TV app itself)."""
-    if not (zb := _zb(hass, connection, msg)):
-        return
+def _tv_id(zb, connection, msg) -> str | None:
+    """`tv` from the message, or the TV whose user is asking (the TV app itself)."""
     tv_id = msg.get("tv") or next(
         (k for k, v in zb.tvs.items() if v["user_id"] == connection.user.id), None
     )
     if tv_id is None:
         connection.send_error(msg["id"], "not_found", "this user is not a linked TV")
+    return tv_id
+
+
+@websocket_api.websocket_command({vol.Required("type"): "zenboard/profile", vol.Optional("tv"): str})
+@callback
+def ws_profile(hass, connection, msg):
+    """Effective profile of a TV. Without `tv`, the TV whose user is asking."""
+    if (zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg)):
+        connection.send_result(msg["id"], zb.profile(tv_id))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "zenboard/profile/subscribe", vol.Optional("tv"): str}
+)
+@callback
+def ws_profile_subscribe(hass, connection, msg):
+    """The profile as an event now and again on every change. The TV's own subscription marks it connected."""
+    if not ((zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg))):
         return
-    tv = zb.tvs[tv_id]
-    connection.send_result(msg["id"], {
-        "tv": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
-        **effective_profile(tv["profile"], tv["overrides"]),
-    })
+    is_tv = zb.tvs[tv_id]["user_id"] == connection.user.id
+
+    @callback
+    def send(changed_id: str) -> None:
+        if changed_id == tv_id and tv_id in zb.tvs:
+            connection.send_message(websocket_api.event_message(msg["id"], zb.profile(tv_id)))
+
+    unsub = async_dispatcher_connect(hass, SIGNAL, send)
+
+    @callback
+    def stop() -> None:  # unsubscribe, or the connection closed
+        unsub()
+        if is_tv:
+            zb.online[tv_id] -= 1
+            zb.changed(tv_id)
+
+    connection.subscriptions[msg["id"]] = stop
+    connection.send_result(msg["id"])
+    if is_tv:
+        zb.online[tv_id] = zb.online.get(tv_id, 0) + 1
+        zb.changed(tv_id)  # everyone watching this TV sees it connected, this subscriber included
+    else:
+        send(tv_id)
