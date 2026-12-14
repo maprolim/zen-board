@@ -23,3 +23,10 @@ assert.equal(gridMaxWidth(1728, 3), 1728);
 assert.equal(gridMaxWidth(1728, 3, false), 3 * 500 + 2 * 32);
 assert.equal(gridMaxWidth(800, 3, false), 800); // never wider than the box
 console.log("layout ok");
+
+// The TV must actually use the fill-width rule (it was left unwired once): renderView takes it from the profile.
+import { readFileSync } from "node:fs";
+const render = readFileSync(new URL("../src/render.ts", import.meta.url), "utf8");
+assert.ok(render.includes("gridMaxWidth(width, cols, fillWidth)"), "renderView must use gridMaxWidth");
+assert.ok(!render.includes("cols * SECTION.maxWidth"), "renderView must not cap at the section max width");
+assert.ok(readFileSync(new URL("../../tv/src/main.ts", import.meta.url), "utf8").includes("p.fill_width !== false"), "the TV must pass the profile's fill_width");

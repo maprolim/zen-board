@@ -343,7 +343,7 @@ async function dashboard() {
     const area = el("div", "zb-safe", undefined, screen);
     area.style.padding = safe * tvH + "px " + safe * tvW + "px";
     area.setAttribute("data-pad", String(safe * tvH)); // read back by nav (Tizen serializes CSS numbers as "1,25" in pt-BR)
-    painted = renderView(view, hass, tvW - 2 * safe * tvW);
+    painted = renderView(view, hass, tvW - 2 * safe * tvW, p.fill_width !== false);
     area.appendChild(painted.el);
     hass.watch(viewEntities(view));
 
