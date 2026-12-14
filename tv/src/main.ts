@@ -343,7 +343,7 @@ async function dashboard() {
     const area = el("div", "zb-safe", undefined, screen);
     area.style.padding = safe * tvH + "px " + safe * tvW + "px";
     area.setAttribute("data-pad", String(safe * tvH)); // read back by nav (Tizen serializes CSS numbers as "1,25" in pt-BR)
-    // `{{ user }}` in the header is the TV's own HA user ("Zen Board · TV Sala").
+    // `{{ user }}` in the header is the TV's own HA user ("Zen Board · TV Living room").
     if (!hass.user) hass.user = await conn.sendMessagePromise<any>({ type: "auth/current_user" }).then((u) => u.name || "", () => "");
     hass.watch(viewEntities(view)); // before the drawing: it ends the previous drawing's template subscriptions
     painted = renderView(view, hass, tvW - 2 * safe * tvW, p.fill_width !== false);

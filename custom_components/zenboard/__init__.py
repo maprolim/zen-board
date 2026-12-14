@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 import time
 from datetime import timedelta
@@ -29,7 +30,8 @@ from .logic import (
 )
 
 DOMAIN = "zenboard"
-VERSION = "0.2.2"
+# The release workflow writes the tag's version into the manifest; it busts the browser cache of our JS.
+VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text(encoding="utf-8"))["version"]
 STATIC = "/zenboard_static"
 VIEW_JS = f"{STATIC}/zenboard-tv-view.js?v={VERSION}"
 TOKEN_DAYS = 3650  # revoked by unlinking (the TV's user is deleted), not by time

@@ -1,0 +1,20 @@
+# Changelog
+
+Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
+[addon/CHANGELOG.md](addon/CHANGELOG.md).
+
+## 0.3.0
+
+First stable release (earlier versions were test pre-releases).
+
+- **Integration**: Zen Board sidebar tab; link a TV by the code it shows; one non-admin, local-only Home Assistant
+  user per TV, deleted on unlink; per-TV profile (resolution, zoom, safe border, fill width) with overrides; one
+  dashboard per TV, edited in Home Assistant's native editor inside a frame of the TV's screen; warnings for cards,
+  badges and header parts the TV cannot draw; protocol version check.
+- **TV app**: finds Home Assistant on the network or takes its address; link screen; draws `sections` views with
+  `tile`, `entities`, `button`, `heading`, `glance`, stacks, `grid`, `thermostat`, `history-graph`,
+  `picture-elements`, camera (`custom:advanced-camera-card`) and `custom:mini-graph-card`, entity badges and a
+  `markdown` header; live updates; remote navigation with confirmation and safe defaults for locks and covers;
+  smooth camera video through go2rtc MSE for Frigate cameras, MJPEG otherwise; token kept in Tizen's Key Manager;
+  reconnection.
+- Tested on a Samsung QN55Q80R (2019, Tizen 5.0).

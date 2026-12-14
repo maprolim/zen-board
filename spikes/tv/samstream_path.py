@@ -21,7 +21,7 @@ import types
 import zipfile
 from pathlib import Path
 
-SRC = Path(os.environ.get("SAMSTREAM_SRC", r"C:\Users\mapro\Downloads\samstream-src\samstream\lib\aiosamstream\src\aiosamstream"))
+SRC = Path(os.environ.get("SAMSTREAM_SRC", Path.home() / "Downloads/samstream-src/samstream/lib/aiosamstream/src/aiosamstream"))
 CERTS = Path.home() / "SamsungCertificate" / "zenboard"
 
 
@@ -76,14 +76,14 @@ async def main() -> None:
         print("installed", res.app_id, "in", round(time.time() - t2, 1), "s")
 
 
-ROOT = Path(r"C:\Projetos_Code\ha-tizen")  # serve mode only installs apps built inside the Zen Board repo/worktrees
-TVS = {"192.168.68.13", "192.168.68.60"}  # the author's TV: cable and Wi-Fi
+ROOT = Path(os.environ.get("ZB_ROOT", Path(__file__).resolve().parents[2]))  # serve mode only installs apps built inside the Zen Board repo/worktrees
+TVS = set(filter(None, os.environ.get("ZB_TVS", "").split(",")))  # allowed TV IPs, e.g. ZB_TVS=192.168.1.50,192.168.1.51
 
 
 def check_request(req: Path) -> tuple[str, Path]:
     """A request is JSON `{"app": "<built app folder>", "ip": "<optional TV ip>"}`. Anything else is refused."""
     r = json.loads(req.read_text(encoding="utf8"))
-    ip, app = r.get("ip", "192.168.68.13"), Path(r["app"]).resolve()
+    ip, app = r.get("ip", min(TVS, default="")), Path(r["app"]).resolve()
     if ip not in TVS:
         raise ValueError("ip not allowed: " + ip)
     if ROOT not in app.parents:
