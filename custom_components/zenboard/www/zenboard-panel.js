@@ -1,6 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
+import { BUTTONS, commandFor, findTv, isOn } from "./zenboard-remote.js?v=0.3.0";
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
@@ -25,6 +26,7 @@ class ZenboardPanel extends HTMLElement {
     this._hass = hass;
     setLanguage(hass.language);
     if (first) this._load();
+    else this._power();
   }
 
   _ws(msg) { return this._hass.callWS(msg); }
@@ -85,6 +87,28 @@ class ZenboardPanel extends HTMLElement {
         .status { font-size: 13px; font-weight: normal; padding: 2px 8px; border-radius: 10px; vertical-align: middle;
                   background: var(--secondary-background-color); color: var(--secondary-text-color); }
         .status.on { background: var(--success-color, #2e7d32); color: #fff; }
+        .power { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+        .power button { padding: 8px 12px; min-width: 44px; }
+        .power .pwr { font-size: 20px; border-radius: 50%; width: 44px; height: 44px; padding: 0; color: #fff; background: #1e88e5; }
+        .power .pwr.on { background: #f5b800; color: #000; }
+        /* Remote layout: volume on the left, arrows with Home/OK/Back in the middle, channel on the right. */
+        .power .pad { display: grid; gap: 6px; grid-template-columns: repeat(5, 52px); grid-template-rows: repeat(3, 44px);
+                      grid-template-areas: "vu hm up bk cu" "mu lf ok rt ." "vd . dn . cd";
+                      padding: 8px; border-radius: 16px; background: var(--secondary-background-color); }
+        .power .pad button { padding: 0; min-width: 0; }
+        .power .pad button[data-btn=ok] { border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .power [data-btn=vol_up] { grid-area: vu; }
+        .power [data-btn=vol_down] { grid-area: vd; }
+        .power [data-btn=mute] { grid-area: mu; }
+        .power [data-btn=ch_up] { grid-area: cu; }
+        .power [data-btn=ch_down] { grid-area: cd; }
+        .power [data-btn=up] { grid-area: up; }
+        .power [data-btn=down] { grid-area: dn; }
+        .power [data-btn=left] { grid-area: lf; }
+        .power [data-btn=right] { grid-area: rt; }
+        .power [data-btn=ok] { grid-area: ok; }
+        .power [data-btn=back] { grid-area: bk; }
+        .power [data-btn=home] { grid-area: hm; }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -109,6 +133,42 @@ class ZenboardPanel extends HTMLElement {
       el.querySelector(".create")?.addEventListener("click", () => this._createDashboard(tv));
       el.querySelector(".copy")?.addEventListener("click", () => this._copyForm(tv));
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
+      el.querySelector(".power").onclick = (ev) => {
+        const id = ev.target.closest("[data-btn]")?.dataset.btn;
+        if (id) this._press(tv, id);
+      };
+    }
+    this._tvs = tvs;
+    this._power();
+  }
+
+  // Power button and remote of each TV block: yellow when the TV is on, blue when off; the remote only while on.
+  _power() {
+    for (const tv of this._tvs || []) {
+      const box = this.querySelector(`[data-tv="${tv.id}"] .power`);
+      const ent = findTv(tv.name, this._hass?.entities, this._hass?.states);
+      if (!box) continue;
+      box.hidden = !ent;
+      if (!ent) continue;
+      const on = isOn(this._hass.states[ent.player]?.state);
+      const pwr = box.querySelector(".pwr");
+      pwr.classList.toggle("on", on);
+      const label = on ? t("Turn the TV off") : t("Turn the TV on");
+      pwr.title = label;
+      pwr.setAttribute("aria-label", label);
+      box.querySelector(".pad").hidden = !on;
+    }
+  }
+
+  async _press(tv, id) {
+    const ent = findTv(tv.name, this._hass.entities, this._hass.states);
+    const st = this._hass.states[ent?.player];
+    const call = ent && commandFor(id, ent, isOn(st?.state), st?.attributes?.is_volume_muted);
+    if (!call) return;
+    try {
+      await this._hass.callService(...call);
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -123,6 +183,11 @@ class ZenboardPanel extends HTMLElement {
           <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
+        <div class="power" hidden>
+          <button type="button" class="pwr" data-btn="power">⏻</button>
+          <div class="pad" hidden>${BUTTONS.map((b) => `<button type="button" class="ghost" data-btn="${b.id}"
+            title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`).join("")}</div>
+        </div>
         <form class="row" style="margin:12px 0">
           <label>${t("Name")}<input name="name" maxlength="40" required value="${esc(tv.name)}" style="width:10em"></label>
           <label>${t("Aspect ratio")}<select name="aspect">${ASPECTS.map((a) =>
