@@ -1,6 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
+import { BUTTONS, commandFor, findTv, isOn, wakeMessage } from "./zenboard-remote.js?v=0.3.0";
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
@@ -16,6 +17,11 @@ const LINK = {
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const btn = (id) => {
+  const b = BUTTONS.find((x) => x.id === id);
+  return `<button type="button" class="ghost" data-btn="${id}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
+};
+const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
 const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
 
 // The doorbell dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
@@ -35,6 +41,7 @@ class ZenboardPanel extends HTMLElement {
     this._hass = hass;
     setLanguage(hass.language);
     if (first) this._load();
+    else this._power();
   }
 
   _ws(msg) { return this._hass.callWS(msg); }
@@ -105,6 +112,23 @@ class ZenboardPanel extends HTMLElement {
         .step p { margin: 6px 0 0; }
         details { margin: 10px 0; }
         summary { cursor: pointer; font-size: 13px; }
+        /* Power button and remote: volume rocker, arrows with Home/OK/Back and Mute, channel rocker. */
+        .power { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+        .power[hidden] { display: none; }
+        .power button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
+        .power .pwr { font-size: 22px; border-radius: 50%; width: 56px; height: 56px; color: #fff; background: #1e88e5; }
+        .power .pwr.on { background: #f5b800; color: #000; }
+        .power .pad { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-radius: 20px;
+                      background: var(--secondary-background-color); }
+        .power .pad.off { opacity: .35; }
+        .power .pad button:disabled { cursor: not-allowed; }
+        .power .dpad { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+        .power .dpad button[data-btn=ok] { border-radius: 50%; width: 44px; height: 44px; justify-self: center;
+                                           background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 15px; }
+        .power .rocker { display: flex; flex-direction: column; align-items: center; width: 44px; border-radius: 22px;
+                         background: var(--card-background-color); border: 1px solid var(--divider-color); }
+        .power .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
+        .power .rocker span { font-size: 11px; color: var(--secondary-text-color); }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -132,6 +156,46 @@ class ZenboardPanel extends HTMLElement {
       el.querySelector(".ring").onclick = () => this._ring(tv);
       el.querySelector(".create-door")?.addEventListener("click", () => this._createDashboard(tv, true));
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
+      el.querySelector(".power").onclick = (ev) => {
+        const id = ev.target.closest("[data-btn]")?.dataset.btn;
+        if (id) this._press(tv, id);
+      };
+    }
+    this._tvs = tvs;
+    this._power();
+  }
+
+  // Power button and remote of each TV block: yellow when the TV is on, blue when off; the remote stays visible but dimmed and disabled while off.
+  _power() {
+    for (const tv of this._tvs || []) {
+      const box = this.querySelector(`[data-tv="${tv.id}"] .power`);
+      const ent = findTv(tv.name, this._hass?.entities, this._hass?.states);
+      if (!box) continue;
+      box.hidden = !ent;
+      if (!ent) continue;
+      const on = isOn(this._hass.states[ent.player]?.state);
+      const pwr = box.querySelector(".pwr");
+      pwr.classList.toggle("on", on);
+      const label = on ? t("Turn the TV off") : t("Turn the TV on");
+      pwr.title = label;
+      pwr.setAttribute("aria-label", label);
+      const pad = box.querySelector(".pad");
+      pad.classList.toggle("off", !on);
+      pad.querySelectorAll("button").forEach((b) => (b.disabled = !on));
+    }
+  }
+
+  async _press(tv, id) {
+    const ent = findTv(tv.name, this._hass.entities, this._hass.states);
+    const st = this._hass.states[ent?.player];
+    const on = isOn(st?.state);
+    const call = ent && commandFor(id, ent, on, st?.attributes?.is_volume_muted);
+    if (!call && !(ent && id === "power")) return;
+    try {
+      if (call) await this._hass.callService(...call);
+      else await this._ws(wakeMessage(ent));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -147,6 +211,14 @@ class ZenboardPanel extends HTMLElement {
           <ha-svg-icon class="link" path="${LINK[tv.profile.link]?.path || LINK.unknown.path}" title="${esc(t(LINK[tv.profile.link]?.text || LINK.unknown.text))}"></ha-svg-icon></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
+        <div class="power" hidden>
+          <button type="button" class="pwr" data-btn="power">⏻</button>
+          <div class="pad off">
+            ${rocker("vol_up", "vol_down", "VOL")}
+            <div class="dpad">${["home", "up", "back", "left", "ok", "right", "mute", "down"].map(btn).join("")}</div>
+            ${rocker("ch_up", "ch_down", "CH")}
+          </div>
+        </div>
         <form class="row" style="margin:12px 0">
           <label>${t("Name")}<input name="name" maxlength="40" required value="${esc(tv.name)}" style="width:10em"></label>
           <label>${t("Aspect ratio")}<select name="aspect">${ASPECTS.map((a) =>

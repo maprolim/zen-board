@@ -260,3 +260,16 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     assert tv_id not in zb.show
 
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_wake_from_the_tab(hass, hass_ws_client):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    turn_on = async_mock_service(hass, "media_player", "turn_on")
+    await admin.send_json({"id": 1, "type": "zenboard/wake", "player": "light.x"})
+    assert (await admin.receive_json())["error"]["code"] == "invalid"
+    await admin.send_json({"id": 2, "type": "zenboard/wake", "player": "media_player.tv"})  # no device: only turn_on
+    assert (await admin.receive_json())["success"]
+    assert [c.data["entity_id"] for c in turn_on] == ["media_player.tv"]

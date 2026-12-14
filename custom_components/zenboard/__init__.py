@@ -381,7 +381,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
         for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_report, ws_profile, ws_profile_subscribe,
-                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test):
+                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_wake):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -595,4 +595,16 @@ async def ws_doorbell_test(hass, connection, msg):
     """The tab's "Ring now": the same as the doorbell entity turning on."""
     if zb := _zb(hass, connection, msg):
         await zb.ring(msg["tv"])
+        connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "zenboard/wake", vol.Required("player"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_wake(hass, connection, msg):
+    """The tab's power button: wake the TV the way the doorbell does (turn_on plus Wake-on-LAN to every MAC)."""
+    if not msg["player"].startswith("media_player."):
+        connection.send_error(msg["id"], "invalid", "player must be a media_player entity")
+    elif zb := _zb(hass, connection, msg):
+        await zb._wake(msg["player"])
         connection.send_result(msg["id"])
