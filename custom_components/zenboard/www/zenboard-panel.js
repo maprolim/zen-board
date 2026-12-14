@@ -114,12 +114,14 @@ class ZenboardPanel extends HTMLElement {
         summary { cursor: pointer; font-size: 13px; }
         /* Power button and remote: volume rocker, arrows with Home/OK/Back and Mute, channel rocker. */
         .power { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
-        .power[hidden], .power .pad[hidden] { display: none; }
+        .power[hidden] { display: none; }
         .power button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
         .power .pwr { font-size: 22px; border-radius: 50%; width: 56px; height: 56px; color: #fff; background: #1e88e5; }
         .power .pwr.on { background: #f5b800; color: #000; }
         .power .pad { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-radius: 20px;
                       background: var(--secondary-background-color); }
+        .power .pad.off { opacity: .35; }
+        .power .pad button:disabled { cursor: not-allowed; }
         .power .dpad { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
         .power .dpad button[data-btn=ok] { border-radius: 50%; width: 44px; height: 44px; justify-self: center;
                                            background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 15px; }
@@ -163,7 +165,7 @@ class ZenboardPanel extends HTMLElement {
     this._power();
   }
 
-  // Power button and remote of each TV block: yellow when the TV is on, blue when off; the remote only while on.
+  // Power button and remote of each TV block: yellow when the TV is on, blue when off; the remote stays visible but dimmed and disabled while off.
   _power() {
     for (const tv of this._tvs || []) {
       const box = this.querySelector(`[data-tv="${tv.id}"] .power`);
@@ -177,7 +179,9 @@ class ZenboardPanel extends HTMLElement {
       const label = on ? t("Turn the TV off") : t("Turn the TV on");
       pwr.title = label;
       pwr.setAttribute("aria-label", label);
-      box.querySelector(".pad").hidden = !on;
+      const pad = box.querySelector(".pad");
+      pad.classList.toggle("off", !on);
+      pad.querySelectorAll("button").forEach((b) => (b.disabled = !on));
     }
   }
 
@@ -209,7 +213,7 @@ class ZenboardPanel extends HTMLElement {
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
         <div class="power" hidden>
           <button type="button" class="pwr" data-btn="power">⏻</button>
-          <div class="pad" hidden>
+          <div class="pad off">
             ${rocker("vol_up", "vol_down", "VOL")}
             <div class="dpad">${["home", "up", "back", "left", "ok", "right", "mute", "down"].map(btn).join("")}</div>
             ${rocker("ch_up", "ch_down", "CH")}
