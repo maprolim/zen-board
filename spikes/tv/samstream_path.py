@@ -5,6 +5,7 @@ we load only the sdb/signing modules, without the __init__):
   python samstream_path.py info <ip>
   python samstream_path.py install <ip> <file.wgt>             # .wgt already signed
   python samstream_path.py sign-install <ip> <app-folder>      # signs here and installs
+  python samstream_path.py serve <ip> <app-folder>             # passwords once, then installs on request
 The .p12 passwords are asked in the terminal (getpass); they never leave this machine.
 """
 
@@ -74,4 +75,31 @@ async def main() -> None:
         print("installed", res.app_id, "in", round(time.time() - t2, 1), "s")
 
 
-asyncio.run(main())
+async def serve() -> None:
+    """Asks the passwords once and keeps the signing identities in memory only. Each time the trigger file
+    `.install-request` appears next to this script, signs <app-folder> (fixed at start: the trigger carries no
+    path) and installs it on the TV, then writes the outcome to `.install-result`. Holds no TV connection while idle."""
+    m = load()
+    ip, folder = sys.argv[2], Path(sys.argv[3])
+    sg = m["signing"]
+    author = sg.SigningIdentity.from_p12((CERTS / "author.p12").read_bytes(), getpass.getpass("senha do author.p12: "))
+    dist = sg.SigningIdentity.from_p12((CERTS / "distributor.p12").read_bytes(), getpass.getpass("senha do distributor.p12: "))
+    here = Path(__file__).parent
+    req, res = here / ".install-request", here / ".install-result"
+    print("ready: waiting for", req, "(Ctrl-C to stop; the passwords go away with this process)")
+    while True:
+        if req.exists():
+            req.unlink()
+            try:
+                wgt = sg.sign_wgt(zip_dir(folder), author, dist)
+                async with m["sdb"].SdbClient(ip, (here / ".sdbkey.pem").read_bytes()) as tv:
+                    r = await tv.install(wgt, sg.package_app_id(wgt), on_line=lambda line: print("  tv:", line))
+                out = "ok " + r.app_id
+            except Exception as e:  # report to the requester instead of dying with the passwords in memory
+                out = "error " + repr(e)
+            print(out)
+            res.write_text(out)
+        await asyncio.sleep(1)
+
+
+asyncio.run(serve() if sys.argv[1] == "serve" else main())
