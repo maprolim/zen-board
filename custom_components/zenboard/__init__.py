@@ -92,7 +92,7 @@ class ZenBoard:
             "linked_at": tv["linked_at"], "profile": tv["profile"], "overrides": tv["overrides"],
             "effective": effective_profile(tv["profile"], tv["overrides"]),
             "connected": self.connected(tv_id), "doorbell": tv.get("doorbell", DOORBELL_DEFAULT),
-            "ringing": tv_id in self.show,
+            "ringing": tv_id in self.show, "player_guess": self.player_guess(tv_id),
         }
 
     # --- Doorbell: the entity rings -> show its dashboard, waking the TV and opening the app when needed -----
@@ -103,7 +103,7 @@ class ZenBoard:
         by_entity: dict[str, list[str]] = {}
         for tv_id, tv in self.tvs.items():
             c = tv.get("doorbell") or {}
-            if c.get("entity") and c.get("dashboard") and c.get("player") and (c.get("when_on") or c.get("when_off")):
+            if c.get("entity") and c.get("dashboard") and (c.get("when_on") or c.get("when_off")):
                 by_entity.setdefault(c["entity"], []).append(tv_id)
         if not by_entity:
             return
@@ -136,6 +136,21 @@ class ZenBoard:
                 self.hass.async_create_task(action())
             self.timers[tv_id] = async_call_later(self.hass, seconds, fire)
 
+    def player_guess(self, tv_id: str) -> str:
+        """The media player of this TV: the one whose integration entry has the TV's IP, else the only Samsung one."""
+        reg = er.async_get(self.hass)
+        players = [e for e in reg.entities.values() if e.domain == "media_player" and not e.disabled_by]
+        ip = self.tvs[tv_id].get("ip")
+        for e in players:
+            entry = e.config_entry_id and self.hass.config_entries.async_get_entry(e.config_entry_id)
+            if ip and entry and entry.data.get("host") == ip:
+                return e.entity_id
+        samsung = [e.entity_id for e in players if e.platform == "samsungtv"]
+        return samsung[0] if len(samsung) == 1 else ""
+
+    def player_of(self, tv_id: str) -> str:
+        return (self.tvs[tv_id].get("doorbell") or {}).get("player") or self.player_guess(tv_id)
+
     def _is_on(self, player: str) -> bool:
         st = self.hass.states.get(player)
         return st is not None and st.state not in ("off", "unavailable", "unknown")
@@ -143,9 +158,10 @@ class ZenBoard:
     async def ring(self, tv_id: str) -> None:
         tv = self.tvs.get(tv_id)
         c = tv and tv.get("doorbell")
-        if not c or not c["dashboard"] or not c["player"]:
+        player = c and self.player_of(tv_id)
+        if not c or not c["dashboard"] or not player:
             return
-        on = self._is_on(c["player"])
+        on = self._is_on(player)
         was = self.show.get(tv_id)
         if not (c["when_on"] if on else c["when_off"]) and not was:
             return
@@ -156,9 +172,9 @@ class ZenBoard:
             self._timer(tv_id, c["minutes"] * 60, lambda: self.finish(tv_id))
         self.changed(tv_id)
         if not on:
-            await self._wake(c["player"])
+            await self._wake(player)
         # Even if the app looks connected: it may sit hidden behind another app, and launching brings it forward.
-        self.hass.async_create_task(self._launch(tv_id, c["player"]))
+        self.hass.async_create_task(self._launch(tv_id, player))
 
     async def _wake(self, player: str) -> None:
         """The player's own turn_on when it has one (samsungtv has none without a configured action), plus a
@@ -211,9 +227,9 @@ class ZenBoard:
         show = self.show.pop(tv_id, None)
         _LOGGER.debug("Doorbell on %s: time is up, auto-off %s", tv_id, bool(show and show["auto_off"]))
         self.changed(tv_id)
-        c = (self.tvs.get(tv_id) or {}).get("doorbell") or {}
-        if show and show["auto_off"] and c.get("player"):
-            await self.hass.services.async_call("media_player", "turn_off", {"entity_id": c["player"]}, blocking=False)
+        player = self.player_of(tv_id) if tv_id in self.tvs else ""
+        if show and show["auto_off"] and player:
+            await self.hass.services.async_call("media_player", "turn_off", {"entity_id": player}, blocking=False)
 
     def dismiss(self, tv_id: str, keep_on: bool = False) -> None:
         """The TV left the doorbell dashboard (Back), or someone used the remote: no auto-off any more."""
@@ -231,7 +247,7 @@ class ZenBoard:
         if tv_id:  # same TV linked again (reset, new app): keep its dashboard and overrides
             await self._remove_user(self.tvs[tv_id]["user_id"])
             tv = self.tvs[tv_id]
-            tv.update(profile=p.profile, linked_at=dt_util.utcnow().isoformat())
+            tv.update(profile=p.profile, ip=p.ip, linked_at=dt_util.utcnow().isoformat())
             if name:
                 tv["name"] = name
         else:
@@ -239,7 +255,7 @@ class ZenBoard:
             tv_id = unique_slug(name, self.tvs)
             tv = self.tvs[tv_id] = {
                 "name": name, "device_id": p.device_id, "profile": p.profile, "overrides": {},
-                "dashboard": None, "linked_at": dt_util.utcnow().isoformat(),
+                "dashboard": None, "linked_at": dt_util.utcnow().isoformat(), "ip": p.ip,
             }
         # One non-admin, local-only user per TV: unlinking deletes it, which revokes its token.
         user = await self.hass.auth.async_create_user(

@@ -114,7 +114,8 @@ Lessons from the test:
 - The `grid` card's `square` is ignored. A camera icon on the floor plan does not open the camera (in HA it opens the details).
 - Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears),
   tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
-- `navigate`/`url`/`more-info` do nothing beyond the default: no details screen on the TV.
+- `url`/`more-info` do nothing beyond the default: no details screen on the TV. `navigate` only leaves the doorbell
+  dashboard for the TV's own (any path): there is no other place to go.
 - **Zoom or border changed in the tab** only arrive when some dashboard is saved or the TV reconnects: the integration does not announce profile changes.
   Proposal for the integration: a `zenboard_profile_updated` event (or a `zenboard/subscribe_profile` WS).
 - The TV does not learn the name the user gave when linking: it sends `"TV <model>"`, and the tab asks for the name.

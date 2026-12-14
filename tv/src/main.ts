@@ -279,6 +279,11 @@ async function dashboard() {
     autoOff = false;
     conn.sendMessagePromise({ type: "zenboard/doorbell/keep" }).catch(() => {});
   });
+  hass.navigate = () => {
+    if (!ringing) return;
+    ringing = false;
+    conn.sendMessagePromise({ type: "zenboard/doorbell/dismiss" }).catch(() => {}); // the profile changes: the TV's own dashboard is drawn
+  };
   function dismissRing() {
     ringing = false;
     conn.sendMessagePromise({ type: "zenboard/doorbell/dismiss" }).catch(() => {});

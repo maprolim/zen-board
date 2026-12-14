@@ -12,10 +12,14 @@ const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
 
-const newDashboard = (tv) => ({
+// The doorbell dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
+const newDashboard = (tv, door) => ({
   views: [{
     title: tv.name, path: "tv", type: TV_VIEW, zenboard: { tv: tv.id },
-    sections: [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
+    sections: door
+      ? [{ type: "grid", column_span: 2, cards: [{ type: "button", name: t("Main dashboard"), icon: "mdi:view-dashboard", grid_options: { columns: 4, rows: 1 },
+          tap_action: { action: "navigate", navigation_path: `/${tv.dashboard || dashPath(tv)}/tv` } }] }]
+      : [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
   }],
 });
 
@@ -90,6 +94,11 @@ class ZenboardPanel extends HTMLElement {
         .status { font-size: 13px; font-weight: normal; padding: 2px 8px; border-radius: 10px; vertical-align: middle;
                   background: var(--secondary-background-color); color: var(--secondary-text-color); }
         .status.on { background: var(--success-color, #2e7d32); color: #fff; }
+        .step { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px 12px 10px; margin: 10px 0; }
+        .step h3 { font-size: 14px; margin: 8px 0; }
+        .step p { margin: 6px 0 0; }
+        details { margin: 10px 0; }
+        summary { cursor: pointer; font-size: 13px; }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -126,7 +135,7 @@ class ZenboardPanel extends HTMLElement {
       p.resolution && `${p.resolution[0]}×${p.resolution[1]}`, p.memory_mb && `${p.memory_mb} MB`]
       .filter(Boolean).join(" · ") || t("the TV gave no details");
     return `
-      <div class="card" data-tv="${esc(tv.id)}">
+      <div data-tv="${esc(tv.id)}"><div class="card">
         <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span>
           <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
@@ -155,38 +164,60 @@ class ZenboardPanel extends HTMLElement {
           <span style="flex:1"></span>
           <button type="button" class="danger unlink">${t("Unlink")}</button>
         </div>
-        ${this._doorbellForm(tv)}
         <form class="row copyform" style="margin-top:12px" hidden></form>
         <div class="warn"></div>
-      </div>`;
+      </div>${this._doorbellForm(tv)}</div>`;
   }
 
   _doorbellForm(tv) {
     const d = tv.doorbell, ids = (...domains) => Object.keys(this._hass.states).filter((id) => domains.includes(id.split(".")[0])).sort();
     const list = (name, items) => `<datalist id="${name}-${esc(tv.id)}">${items.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>`;
     const mine = this._dashes.some((x) => x.url_path === d.dashboard);
+    const guess = tv.player_guess, player = d.player || guess;
     return `
-      <form class="row doorbell" style="margin-top:12px">
-        <div style="flex-basis:100%"><b>${t("Doorbell")}</b>
-          <span class="muted">${t("When the doorbell rings, the TV shows this dashboard (put the cameras on it).")}</span></div>
-        <label>${t("Doorbell entity")}<input name="entity" list="bell-${esc(tv.id)}" value="${esc(d.entity)}"
-          placeholder="binary_sensor.doorbell" style="width:15em"></label>${list("bell", ids("binary_sensor", "event", "input_boolean"))}
-        <label>${t("TV (media player)")}<input name="player" list="player-${esc(tv.id)}" value="${esc(d.player)}"
-          placeholder="media_player.tv" style="width:15em"></label>${list("player", ids("media_player"))}
-        <label>${t("Doorbell dashboard")}<select name="dashboard"><option value="">—</option>${
-          mine || !d.dashboard ? "" : `<option value="${esc(d.dashboard)}" selected>${esc(d.dashboard)}</option>`}${
-          this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === d.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
-        </select></label>
-        <label class="check" title="${t("The TV was off: turn it on, open Zen Board, turn it off after the time below.")}">
-          <input type="checkbox" name="when_off" ${d.when_off ? "checked" : ""}>${t("TV off: turn it on")}</label>
-        <label>${t("Minutes on")}<input name="minutes" type="number" min="1" max="120" value="${d.minutes}" style="width:5em"></label>
-        <label class="check" title="${t("The TV was on: switch to the doorbell dashboard (Back returns to the previous app).")}">
-          <input type="checkbox" name="when_on" ${d.when_on ? "checked" : ""}>${t("TV on: switch to the dashboard")}</label>
-        <button class="ghost">${t("Save doorbell")}</button>
-        <button type="button" class="ghost ring">${t("Ring now")}</button>
-        ${d.dashboard && mine ? `<a href="/${esc(d.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design doorbell dashboard")}</button></a>`
-          : `<button type="button" class="ghost create-door">${t("Create dashboard {path}", { path: esc(dashPath(tv, true)) })}</button>`}
-      </form>`;
+      <div class="card">
+        <h2>${t("Doorbell")} <span class="muted">· ${esc(tv.name)}</span></h2>
+        <p class="muted">${t("When the doorbell rings, this TV shows a dashboard with your cameras.")}</p>
+        <form class="doorbell">
+          <div class="step">
+            <h3>${t("1. What rings, and what to show")}</h3>
+            <div class="row">
+              <label>${t("Doorbell entity")}<input name="entity" list="bell-${esc(tv.id)}" value="${esc(d.entity)}"
+                placeholder="binary_sensor.doorbell" style="width:16em"></label>${list("bell", ids("binary_sensor", "event", "input_boolean"))}
+              <label>${t("Doorbell dashboard")}<select name="dashboard"><option value="">—</option>${
+                mine || !d.dashboard ? "" : `<option value="${esc(d.dashboard)}" selected>${esc(d.dashboard)}</option>`}${
+                this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === d.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
+              </select></label>
+              ${d.dashboard && mine ? `<a href="/${esc(d.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design doorbell dashboard")}</button></a>`
+                : `<button type="button" class="ghost create-door">${t("Create dashboard {path}", { path: esc(dashPath(tv, true)) })}</button>`}
+            </div>
+          </div>
+          <div class="step">
+            <h3>${t("2. If the TV is off")}</h3>
+            <label class="check"><input type="checkbox" name="when_off" ${d.when_off ? "checked" : ""}>${t("Turn it on and show the dashboard")}</label>
+            <div class="row">
+              <label>${t("Turn it off again after (minutes)")}<input name="minutes" type="number" min="1" max="120" value="${d.minutes}" style="width:6em"></label>
+            </div>
+            <p class="muted">${t("Pressing any key on the remote keeps the TV on. The TV only wakes up on Wi-Fi, with \"Power On with Mobile\" on in its network settings.")}</p>
+          </div>
+          <div class="step">
+            <h3>${t("3. If the TV is on")}</h3>
+            <label class="check"><input type="checkbox" name="when_on" ${d.when_on ? "checked" : ""}>${t("Switch to the dashboard, over whatever is playing")}</label>
+            <p class="muted">${t("The Back key returns to the app that was open.")}</p>
+          </div>
+          <details ${player ? "" : "open"}>
+            <summary>${t("TV media player")}: <b>${esc(player || t("not found"))}</b>${!d.player && guess ? ` (${t("found automatically")})` : ""}</summary>
+            <p class="muted">${t("Zen Board turns the TV on and off through its media player in Home Assistant, so the TV needs a Home Assistant integration (for Samsung: Samsung Smart TV). Leave empty to find it automatically.")}</p>
+            <label>${t("Media player")}<input name="player" list="player-${esc(tv.id)}" value="${esc(d.player)}"
+              placeholder="${esc(guess || "media_player.tv")}" style="width:16em"></label>${list("player", ids("media_player"))}
+          </details>
+          <div class="row" style="margin-top:12px">
+            <button>${t("Save doorbell")}</button>
+            <button type="button" class="ghost ring">${t("Ring now")}</button>
+            <span class="muted">${t("\"Ring now\" uses the saved settings.")}</span>
+          </div>
+        </form>
+      </div>`;
   }
 
   async _saveDoorbell(ev, tv) {
@@ -254,7 +285,7 @@ class ZenboardPanel extends HTMLElement {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}${door ? " · doorbell" : ""}`,
           icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
-        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
+        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, door) });
       }
       await this._ws({ type: "zenboard/update", tv: tv.id, ...(door ? { doorbell: { ...tv.doorbell, dashboard: url_path } } : { dashboard: url_path }) });
       this._load(door ? t('Dashboard /{path} ready. Click "Design doorbell dashboard".', { path: url_path })

@@ -252,4 +252,11 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     await hass.async_block_till_done()
     assert tv_id not in zb.show
 
+    # No player set and none to find (no entity registered): the ring has nothing to turn on.
+    await admin.send_json({"id": 7, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "player": ""}})
+    assert (await admin.receive_json())["success"]
+    assert zb.player_guess(tv_id) == "" and zb.player_of(tv_id) == ""
+    await zb.ring(tv_id)
+    assert tv_id not in zb.show
+
     assert await hass.config_entries.async_unload(entry.entry_id)
