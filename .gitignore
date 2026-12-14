@@ -36,3 +36,4 @@ config.local.json
 
 spikes/tv/requests/
 spikes/tv/results/
+scripts/dev-deploy.local.json
