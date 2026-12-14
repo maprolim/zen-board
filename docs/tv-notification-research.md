@@ -1,5 +1,7 @@
 # TV-native notification for the doorbell: research
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 Goal: while the author watches Netflix on the Q80R, show the TV's own notification ("Someone is at the door.
 Show camera? Yes / No") without cutting the movie. Yes opens Zen Board on the doorbell camera; No does nothing.
 
@@ -53,14 +55,14 @@ Evidence below is marked **tested** (done on the real TV, 2026-12-13), **docs** 
 
 ### 3. TV local API (ports 8001/8002, what HA `samsungtv` uses)
 
-- **tested**: `GET http://192.168.68.13:8001/api/v2/` answers (model `19_MUSEM_QTV`, developer mode on,
-  developerIP `192.168.68.250`). Per-app status calls return `401` without the pairing token.
+- **tested**: `GET http://192.168.1.50:8001/api/v2/` answers (model `19_MUSEM_QTV`, developer mode on,
+  developerIP `192.168.1.10`). Per-app status calls return `401` without the pairing token.
 - No notification, toast or message command exists in the `ms.remote.control` / `ms.channel` protocol.
   Requests for it go back to 2016 and 2017 (samsungctl "Support for notifications", HA forum "Notifications on
   Samsung TV"); the maintainers of `samsungtvws` and `ha-samsungtv-smart` say they do not know a way
   ([#106](https://github.com/ollo69/ha-samsungtv-smart/issues/106)). The old UPnP "SMS/calendar message" popups were
   for pre-2016 TVs; not re-tested here.
-- **tested** (launch fallback): with HA's `samsungtv` entity (`media_player.sala_4`, paired), I called
+- **tested** (launch fallback): with HA's `samsungtv` entity (`media_player.living_room_tv`, paired), I called
   `media_player.select_source` "Netflix", then 8 s later "Zen Board".
   - Zen Board came to the front, **replacing Netflix** (the movie is cut).
   - Pressing **Back/Return** in Zen Board goes to the **TV home / live TV, not back to Netflix** (reported by the
@@ -105,11 +107,11 @@ It would only be worth building if the author decides a plain "someone is at the
 
 ## Recommended UX and architecture
 
-1. Doorbell rings (`camera.interfone_fluent` event / binary sensor). An HA automation sends
+1. Doorbell rings (`camera.doorbell` event / binary sensor). An HA automation sends
    `notify.mobile_app_<phone>` with title "Someone is at the door", the camera snapshot, and actions
    `ZB_SHOW` ("Show on TV") and `ZB_DISMISS`.
 2. `ZB_SHOW`: an automation sets `input_text`/event `zenboard_doorbell` (camera id, timestamp) and calls
-   `media_player.select_source` "Zen Board" on `media_player.sala_4`.
+   `media_player.select_source` "Zen Board" on `media_player.living_room_tv`.
 3. Zen Board, on start, asks HA for a doorbell event younger than ~60 s (its existing WebSocket to HA). If found it
    opens the camera view (MSE or MJPEG, as built in wave 4) with **Dismiss**. No new TV permissions.
 4. Dismiss: exit the app. The TV then goes to home/live TV (tested). Netflix does not come back by itself, so the

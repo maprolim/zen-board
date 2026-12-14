@@ -1,6 +1,6 @@
 // Compatibility rules: card config + TV profile -> list of warnings (empty = ok).
 // shortcut: only card/badge/header types and live-video count, add per-card needs when the core declares them.
-import { t } from "./zenboard-i18n.js?v=0.2.3";
+import { t } from "./zenboard-i18n.js?v=0.3.0";
 
 const isLiveVideo = (c) =>
   (c.type === "picture-entity" || c.type === "picture-glance") &&

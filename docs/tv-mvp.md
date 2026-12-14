@@ -7,7 +7,7 @@ Code: `core/` (card renderer) and `tv/` (Tizen app). State: **works on a real TV
 
 | Item | Result |
 |---|---|
-| Finding HA | Scanning the TV's `/24` network on port 8123 found `192.168.68.250` by itself, in under 15 s. One HA: goes straight on; several: a list; none: a field to type the address |
+| Finding HA | Scanning the TV's `/24` network on port 8123 found `192.168.1.10` by itself, in under 15 s. One HA: goes straight on; several: a list; none: a field to type the address |
 | Link by code | The TV shows the code (`BB3-DDE`), the user types it in the Zen Board tab, the TV gets the token and keeps it in `localStorage`. No token in the code and no password on the TV |
 | Profile sent when linking | model `QN55Q80RAGXZD`, Tizen 5.0, firmware, Chromium 63, 1920×1080, 1913 MB, h264/hevc/vp9 codecs, supported cards |
 | Dashboard | Reads `zenboard/profile` → `lovelace/config` of the TV's dashboard. Uses the first `custom:zenboard-tv-view` view or, if there is none, the first one with `sections` |
@@ -79,8 +79,8 @@ uv run --python 3.12 --with cryptography python spikes/tv/samstream_path.py sign
 `python spikes/tv/samstream_path.py serve [dir]` asks the two certificate passwords once and keeps them in memory only.
 While it runs, anything that can write to `<dir>/requests/` (default: next to the script) installs by dropping
 `<name>.json` with `{"app": "<built app folder>", "ip": "<optional>"}`; the outcome is in `<dir>/results/<name>.txt`.
-It only installs folders under `C:\Projetos_Code\ha-tizen` whose `config.xml` is `ZenBoardTV.ZenBoard`, and only on the two
-known TV IPs. One request at a time. Development aid: the installer add-on replaces it for users.
+It only installs folders inside the Zen Board repository (or its worktrees) whose `config.xml` is `ZenBoardTV.ZenBoard`, and only on the
+TV IPs listed in `ZB_TVS` (comma-separated). One request at a time. Development aid: the installer add-on replaces it for users.
 
 ### Development without reinstalling (`tv/dev.mjs`)
 
@@ -135,7 +135,7 @@ badges (`header.badges_position`, default bottom), `layout: start|center` (`resp
 - **Header**: a `markdown` card. Its template is rendered by Home Assistant (`render_template` subscription, allowed for
   the TV's non-admin user: the frontend's own markdown card uses it for every user), so it follows state changes.
   The Markdown renderer is a small subset (headings, paragraphs, lists, bold, italic, code; links keep their text).
-- **`{{ user }}` is the TV's own HA user** ("Zen Board · TV Sala"), not a person: the header says "Hello Zen Board · TV Sala".
+- **`{{ user }}` is the TV's own HA user** ("Zen Board · TV Living room"), not a person: the header says "Hello Zen Board · TV Living room".
   A later option may substitute a display name.
 - **Not drawn, and warned about in the tab and the editor frame**: other badge types, other header cards, `footer`,
   `background`. The TV reports what it draws in `profile.badges` and `profile.header` (docs/link-protocol.md).

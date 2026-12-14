@@ -63,7 +63,7 @@ assert.equal(checkView(prodView, { cards: [], max_live_video: 1 }).length, 4); /
 
 // Every module the browser loads from www/ is versioned with the integration, so an update never meets a cached copy
 // (HA serves them without Cache-Control and Chrome reuses them heuristically).
-const version = /VERSION = "([^"]+)"/.exec(readFileSync(new URL("../../custom_components/zenboard/__init__.py", import.meta.url), "utf8"))[1];
+const version = JSON.parse(readFileSync(new URL("../../custom_components/zenboard/manifest.json", import.meta.url), "utf8")).version;
 const wwwDir = new URL("../../custom_components/zenboard/www/", import.meta.url);
 for (const f of ["zenboard-check.js", "zenboard-i18n.js", "zenboard-panel.js", "zenboard-tv-view.js"]) {
   for (const [, spec] of readFileSync(new URL(f, wwwDir), "utf8").matchAll(/^import\b[^;]*?from "(\.[^"]+)"/gms)) {

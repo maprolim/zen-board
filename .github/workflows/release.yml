@@ -59,6 +59,9 @@ jobs:
           data = json.loads(manifest.read_text())
           data["version"] = os.environ["VERSION"]
           manifest.write_text(json.dumps(data, indent=2) + "\n")
+          # Module imports carry the release version too, so browsers never keep an older copy.
+          for js in pathlib.Path("custom_components/zenboard/www").glob("*.js"):
+              js.write_text(re.sub(r'(^import\b[^;]*?from "\.[^"?]+\.js)\?v=[^"]*', r"\g<1>?v=" + os.environ["VERSION"], js.read_text(), flags=re.M | re.S))
           PY
           (cd tv/app && zip -X -r ../../dist/zenboard-tv.wgt .)
           (cd custom_components/zenboard && zip -X -r ../../dist/zenboard.zip . -x '__pycache__/*')

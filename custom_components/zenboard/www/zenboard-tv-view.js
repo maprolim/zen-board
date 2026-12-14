@@ -1,7 +1,7 @@
 // custom:zenboard-tv-view — wraps the native sections view inside a TV frame.
 // The native view keeps add/edit/drag/delete; Zen Board only adds the frame and the warnings.
-import { checkView, describe } from "./zenboard-check.js?v=0.2.3";
-import { setLanguage, t } from "./zenboard-i18n.js?v=0.2.3";
+import { checkView, describe } from "./zenboard-check.js?v=0.3.0";
+import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
 
 const FORWARD = ["hass", "lovelace", "narrow", "index", "path", "isStrategy", "cards", "badges", "sections"];
 

@@ -1,5 +1,7 @@
 # Voice control from the TV remote: research
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 Date: 2026-12-13. TV: Samsung QN55Q80RAGXZD (2019, Brazil), Tizen 5.0, firmware T-MSMUABC-1510.0.
 State: **research done; the on-TV probe was prepared but not run** (the author skipped it). Everything marked
 *unverified* needs that probe.
