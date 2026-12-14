@@ -8,7 +8,7 @@ The add-on only runs while you use it: it stops itself after 15 minutes without 
 Start it again (or open it from the sidebar after starting it) to update the app, add a TV or renew the
 certificates.
 
-Not affiliated with Samsung or the Open Home Foundation.
+Zen Board is an independent project. It is not affiliated with, endorsed by or sponsored by Samsung, Home Assistant or the Open Home Foundation.
 
 ## Supported TVs
 
