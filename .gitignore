@@ -33,3 +33,6 @@ coverage/
 config.local.json
 *.pem
 .sdbkey*
+
+spikes/tv/requests/
+spikes/tv/results/

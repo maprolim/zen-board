@@ -1,5 +1,5 @@
 // Paints a HA `sections` view with plain DOM. Each card keeps an update() that re-reads hass.states.
-import { cardSize, columnCount, rowsHeight, SECTION } from "./layout";
+import { cardSize, columnCount, gridMaxWidth, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
 import { canAct, defaultAction, domainOf, Entity, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
 import { t } from "./i18n.ts";
@@ -677,11 +677,12 @@ export function viewEntities(view: any): string[] {
 }
 
 /** Paints the view into a box `width` px wide (the TV screen inside the safe area, in CSS px). */
-export function renderView(view: any, hass: Hass, width: number): Painted {
+/** `fillWidth`: the TV profile's `fill_width` (on by default), see `gridMaxWidth`. */
+export function renderView(view: any, hass: Hass, width: number, fillWidth = true): Painted {
   const cols = columnCount(width, view.max_columns || 4);
   const root = h("div", "zb-sections");
   root.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  root.style.maxWidth = cols * SECTION.maxWidth + (cols - 1) * SECTION.columnGap + "px";
+  root.style.maxWidth = gridMaxWidth(width, cols, fillWidth) + "px";
   root.style.gridGap = `${SECTION.rowGap}px ${SECTION.columnGap}px`;
   const painted: Painted[] = [];
   for (const s of view.sections || []) {

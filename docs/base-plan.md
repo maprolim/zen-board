@@ -77,6 +77,7 @@ Missing:
 - Several dashboards per TV, switched with the remote; details screen (`more-info`) on the TV.
 - More card details: special `entities` rows, `visibility`, badges, tile `features`.
 - Samsung store.
+- Wider app icon on the TV: the Q80R apps bar shows the 512x423 icon squarer than the store apps (~11:6). A 660x360 icon was ignored (default icon shown), so find what the bar does with the image and design within 512x423. See `assets/icon/render.py`.
 
 ## 7. Open questions to verify
 

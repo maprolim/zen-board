@@ -7,6 +7,29 @@ export function connect(haUrl: string, token: string): Promise<Connection> {
   return createConnection({ auth: createLongLivedTokenAuth(haUrl, token), setupRetry: -1 });
 }
 
+/** True if HA at `haUrl` accepts the token (one try). */
+export function authOk(haUrl: string, token: string): Promise<boolean> {
+  return createConnection({ auth: createLongLivedTokenAuth(haUrl, token), setupRetry: 0 }).then(
+    (c) => (c.close(), true),
+    () => false,
+  );
+}
+
+/** A socket can look open long after the cable was pulled or the TV slept: ping HA, and drop a socket that
+ *  stops answering so the library reconnects. Every 30 s, and right away when the TV wakes or the network returns. */
+export function keepAlive(conn: Connection): void {
+  const check = (ms: number) => {
+    const s = conn.socket;
+    if (!s || !conn.connected) return;
+    let answered = false;
+    conn.ping().then(() => (answered = true), () => {});
+    setTimeout(() => !answered && conn.socket === s && conn.reconnect(true), ms);
+  };
+  setInterval(() => check(10000), 30000);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && check(5000));
+  window.addEventListener("online", () => check(5000));
+}
+
 /** Hass for the card painter. `onChange` runs after each state batch and when an icon arrives. */
 export function makeHass(conn: Connection, haUrl: string, onChange: () => void, confirm: Hass["confirm"]): Hass & { watch(ids: string[]): void } {
   const states: Record<string, Entity> = {};
