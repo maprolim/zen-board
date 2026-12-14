@@ -12,7 +12,7 @@ export function checkView(viewConfig, profile) {
   (viewConfig.sections || []).forEach((sec, s) => {
     (sec.cards || []).forEach((card, c) => {
       const type = card.type || "";
-      if (type.startsWith("custom:") || !profile.cards.includes(type)) {
+      if (!profile.cards.includes(type)) {
         out.push({ section: s, card: c, reason: t('the TV does not draw the "{type}" card', { type }) });
       } else if (isLiveVideo(card) && ++live > profile.max_live_video) {
         out.push({

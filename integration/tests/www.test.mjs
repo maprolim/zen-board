@@ -1,7 +1,7 @@
 // node integration/tests/www.test.mjs — pure parts of the tab and TV view (custom_components/zenboard/www).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { cannotCopy, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
+import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -42,3 +42,8 @@ for (const [en, pt] of Object.entries(PT_BR)) {
   for (const v of en.match(/\{\w+\}/g) || []) assert.ok(pt.includes(v), `${v} missing in "${pt}"`);
 }
 console.log("www ok");
+
+// checkView: a card type is drawn when the TV lists it, custom or not.
+const cv = (types, cards) => checkView({ sections: [{ cards: types.map((type) => ({ type })) }] }, { cards, max_live_video: 1 });
+assert.deepEqual(cv(["glance", "custom:mini-graph-card"], ["glance", "custom:mini-graph-card"]), []);
+assert.equal(cv(["custom:other-card", "gauge"], ["glance"]).length, 2);

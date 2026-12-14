@@ -97,6 +97,12 @@ HA's normal WebSocket (`/api/websocket`, `{"type": "auth", "access_token": ...}`
 Then `{"type": "zenboard/profile"}` without `tv` returns the TV's own effective profile and its `dashboard`
 (`url_path`, or `null` if not created yet). With the `url_path`, the TV reads `lovelace/config` and draws.
 
+### 4b. Report: `zenboard/report`
+
+`{"id": 6, "type": "zenboard/report", "profile": {...}}` (the TV only; no `tv` field, so it can only touch its own
+entry). The app sends it on every connect, so the stored profile follows app updates; HA cleans it like the pairing
+profile and keeps the user's overrides. Older integrations answer `unknown_command` and the app ignores it.
+
 ### 5. Live profile: `zenboard/profile/subscribe`
 
 `{"id": 7, "type": "zenboard/profile/subscribe"}` (the TV, without `tv`) or with `"tv": "<id>"` (the editor view,
