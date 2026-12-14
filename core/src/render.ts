@@ -1,7 +1,8 @@
 // Paints a HA `sections` view with plain DOM. Each card keeps an update() that re-reads hass.states.
 import { cardSize, columnCount, gridMaxWidth, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
-import { canAct, defaultAction, domainOf, Entity, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
+import { canAct, defaultAction, domainOf, Entity, entityName, Hass, opensCamera, runAction, stateLabel, stateText } from "./hass";
+import { ChipRow, climateRows } from "./climate.ts";
 import { t } from "./i18n.ts";
 import { buckets, Point, segments } from "./chart";
 import { badgeAction, badgeText, normalizeBadge, SUPPORTED_BADGES, SUPPORTED_HEADER, visible } from "./badges.ts";
@@ -129,11 +130,20 @@ function entities(c: any, hass: Hass): Painted {
   const el = h("div", "zb-card zb-entities");
   if (c.title) el.appendChild(h("div", "zb-card-title", c.title));
   const rows: Array<() => void> = [];
-  for (const raw of c.entities || []) {
+  /** Draws one row into `parent`; returns the row's element. Special rows: section, divider, button, conditional. */
+  function addRow(raw: any, parent: HTMLElement): HTMLElement | undefined {
     const r = typeof raw === "string" ? { entity: raw } : raw;
-    if (!r.entity) {
-      if (r.type === "section") el.appendChild(h("div", "zb-row-section", r.label || ""));
-      continue; // shortcut: other special rows (buttons, dividers with attributes…) are skipped
+    if (r.type === "section") return parent.appendChild(h("div", "zb-row-section", r.label || ""));
+    if (r.type === "divider") return parent.appendChild(h("div", "zb-row-divider"));
+    if (r.type === "conditional") {
+      // The inner row hides with its conditions; a hidden row has no box, so the focus skips it.
+      const box = h("div", "zb-row-cond");
+      const inner = r.row && addRow(r.row, box);
+      if (inner) {
+        parent.appendChild(box);
+        rows.push(() => (box.style.display = visible(r.conditions, hass) ? "" : "none"));
+      }
+      return box;
     }
     const row = h("div", "zb-row");
     const icon = iconEl();
@@ -142,12 +152,23 @@ function entities(c: any, hass: Hass): Painted {
     row.appendChild(icon.el);
     row.appendChild(name);
     row.appendChild(value);
-    el.appendChild(row);
+    parent.appendChild(row);
+    if (r.type === "button") {
+      // HA's button row: its own name, icon and action label; OK runs the tap_action as written (`action: toggle` needs an entity).
+      if (canAct(r.entity, r.tap_action)) focusable(row, () => runAction(hass, r.entity, r.tap_action));
+      rows.push(() => {
+        icon.set((r.icon && hass.icon(r.icon)) || defaultIcon(undefined, ""));
+        name.textContent = r.name || "";
+        value.textContent = r.action_name || t("Run");
+      });
+      return row;
+    }
+    if (!r.entity) return parent.removeChild(row), undefined; // shortcut: other special rows (weblink, attribute, call-service…) are skipped
     const kind = defaultAction(r.entity);
     if (r.tap_action?.action !== "none" && (kind || r.tap_action)) focusable(row, () => runAction(hass, r.entity, r.tap_action));
     rows.push(() => {
       icon.set(iconFor(hass, r.entity, r.icon));
-      (icon.el as SVGElement).style.color = stateColor(hass, r.entity);
+      (icon.el as SVGElement).style.color = stateColor(hass, r.entity, r.color);
       name.textContent = entityName(hass, r.entity, r.name);
       const e = hass.states[r.entity];
       if (kind === "toggle" && e && e.state !== "unavailable") {
@@ -158,7 +179,9 @@ function entities(c: any, hass: Hass): Painted {
         value.textContent = kind === "turn_on" ? t("Run") : kind === "press" ? t("Press") : stateText(hass, r.entity);
       }
     });
+    return row;
   }
+  for (const raw of c.entities || []) addRow(raw, el);
   return { el, update: () => rows.forEach((f) => f()) };
 }
 
@@ -232,11 +255,11 @@ function thermostat(c: any, hass: Hass): Painted {
   el.appendChild(big);
   el.appendChild(small);
   el.appendChild(buttons);
-  // Only the hvac-modes feature; shortcut: fan/swing modes and custom features are not drawn.
-  const modes = (c.features || []).some((f: any) => f.type === "climate-hvac-modes") ? h("div", "zb-chips") : undefined;
-  const modeChips: Record<string, HTMLElement> = {};
-  if (modes) el.appendChild(modes);
+  // hvac, fan and swing mode features, one row of chips each; custom features are not drawn.
+  const modeBox = h("div", "zb-thermo-modes");
+  el.appendChild(modeBox);
   let shownModes = "";
+  let chipRows: Array<{ row: ChipRow; chips: Record<string, HTMLElement> }> = [];
   const temp = (v: any) => (v == null ? "—" : String(v).replace(".", ",") + " °C");
   function paint() {
     const e = hass.states[id];
@@ -253,17 +276,27 @@ function thermostat(c: any, hass: Hass): Painted {
     }
     buttons.style.display = target == null ? "none" : ""; // off, or a low/high range: shortcut: ranges are not adjustable
     el.classList.toggle("zb-off", !e || e.state === "off" || e.state === "unavailable");
-    if (modes && e && (a.hvac_modes || []).join() !== shownModes) {
-      shownModes = (a.hvac_modes || []).join();
-      modes.innerHTML = "";
-      for (const m of a.hvac_modes || []) {
-        const chip = h("div", "zb-chip", m === "off" ? t("Turn off") : stateLabel(m));
-        focusable(chip, () => hass.callService("climate", "set_hvac_mode", { hvac_mode: m }, { entity_id: id }));
-        modes.appendChild(chip);
-        modeChips[m] = chip;
-      }
+    const rows = climateRows(c.features, e);
+    const sig = JSON.stringify(rows.map((r) => [r.type, r.modes]));
+    if (sig !== shownModes) {
+      shownModes = sig;
+      modeBox.innerHTML = "";
+      chipRows = rows.map((row) => {
+        const line = h("div", "zb-chips");
+        const chips: Record<string, HTMLElement> = {};
+        for (const m of row.modes) {
+          const chip = h("div", "zb-chip", m === "off" && row.field === "hvac_mode" ? t("Turn off") : stateLabel(m));
+          focusable(chip, () => hass.callService("climate", row.service, { [row.field]: m }, { entity_id: id }));
+          line.appendChild(chip);
+          chips[m] = chip;
+        }
+        modeBox.appendChild(line);
+        return { row, chips };
+      });
     }
-    for (const m in modeChips) modeChips[m].classList.toggle("zb-chip-on", e?.state === m);
+    rows.forEach((r, i) => {
+      for (const m in chipRows[i].chips) chipRows[i].chips[m].classList.toggle("zb-chip-on", r.current === m);
+    });
   }
   return {
     el,
@@ -465,9 +498,10 @@ function pictureElements(c: any, hass: Hass): Painted {
     for (const k in e.style || {}) box.style.setProperty(k, String(e.style[k]));
     const action = e.tap_action;
     // icon elements open "more info" in HA: on the TV they only act with a tap_action written.
-    if (e.type === "icon" ? action && canAct(id, action) : canAct(id, action)) {
-      focusable(box, () => runAction(hass, id, action));
-      const text = () => (e.title || (id ? entityName(hass, id) : "")) + (id && e.type !== "icon" ? " · " + stateText(hass, id) : "");
+    const cam = opensCamera(id, action);
+    if (cam || (e.type === "icon" ? action && canAct(id, action) : canAct(id, action))) {
+      focusable(box, () => (cam ? openCamera(hass, id!, e.title) : runAction(hass, id, action)));
+      const text = () => (e.title || (id ? entityName(hass, id) : "")) + (id && e.type !== "icon" && !cam ? " · " + stateText(hass, id) : "");
       box.addEventListener("focus", () => ((label = text), (caption.textContent = text()), (caption.style.display = "block")));
       box.addEventListener("blur", () => ((label = undefined), (caption.style.display = "none")));
     }
@@ -645,9 +679,31 @@ function cameraCard(c: any, hass: Hass): Painted {
     update() {
       if (!list.length) return;
       // The first start waits for the drawing to be on the page (renderView paints before it is attached).
-      if (!started) setTimeout(() => started || start(false));
+      if (!started) setTimeout(() => started || start(!!c.take));
     },
   };
+}
+
+/** A camera full screen over the dashboard (a camera icon on a floor plan). OK or Back closes it (nav.ts sends "zb-close"),
+ * which stops the video and frees its live slot. It takes a slot like any camera card: max_live_video is respected. */
+function openCamera(hass: Hass, entity: string, title?: string) {
+  const prev = document.activeElement as HTMLElement | null;
+  const ov = h("div", "zb-overlay");
+  ov.tabIndex = 0;
+  ov.setAttribute("data-focus", "");
+  const cam = cameraCard({ cameras: [{ camera_entity: entity, title }], take: true }, hass);
+  ov.appendChild(cam.el);
+  const close = () => {
+    if (!ov.parentNode) return;
+    document.body.removeChild(ov);
+    sweep(); // the card left the page: it stops and gives its live slot back now, not at the next sweep
+    if (prev) prev.focus();
+  };
+  ov.addEventListener("click", close);
+  ov.addEventListener("zb-close", close);
+  document.body.appendChild(ov);
+  cam.update();
+  ov.focus();
 }
 
 function unsupported(c: any): Painted {
@@ -865,6 +921,7 @@ export const CSS = `
 .zb-card-title { font-size: 20px; padding: 8px 0 12px; }
 .zb-row { display: flex; align-items: center; height: 40px; border-radius: 8px; padding: 0 4px; }
 .zb-row .zb-name { flex: 1; margin-left: 16px; }
+.zb-row-divider { border-top: 1px solid #3a3a3a; margin: 8px 4px; }
 .zb-row-section { color: #9b9b9b; font-size: 13px; padding: 12px 4px 4px; }
 .zb-switch { width: 36px; height: 14px; border-radius: 7px; background: #555; position: relative; margin-right: 6px; }
 .zb-switch:after { content: ""; position: absolute; left: -2px; top: -3px; width: 20px; height: 20px; border-radius: 10px; background: #bbb; }
@@ -918,6 +975,10 @@ export const CSS = `
 .zb-pe-label { font-size: 14px; white-space: nowrap; padding: 2px; }
 .zb-pe-el[data-focus]:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: rgba(0,0,0,.5); }
 .zb-pe-caption { display: none; position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.8); color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
+.zb-overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 8; display: flex; align-items: center; justify-content: center; }
+.zb-overlay:focus { outline: none; }
+.zb-overlay .zb-cam { width: 100%; max-height: 100%; }
+.zb-overlay .zb-cam-title { font-size: 28px; padding: 6px 16px; }
 .zb-cam-view { position: relative; padding-top: 56.25%; background: #000; }
 .zb-cam-view img, .zb-cam-video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
 .zb-cam-title { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 2px 8px; border-radius: 6px; }

@@ -112,6 +112,12 @@ export function canAct(entityId: string | undefined, action: any): boolean {
   return !!entityId && defaultAction(entityId) !== ""; // none written, more-info: the default
 }
 
+/** Whether OK on this icon opens the camera full screen: a camera entity with no tap_action, or HA's default (more-info). */
+export function opensCamera(entityId: string | undefined, action: any): boolean {
+  const a = action?.action;
+  return !!entityId && domainOf(entityId) === "camera" && (a == null || a === "more-info");
+}
+
 /** Runs a card's tap_action. The TV has no "more info" dialog: it falls back to the default action. */
 export function runAction(hass: Hass, entityId: string | undefined, action: any): void {
   const c = action?.confirmation;
