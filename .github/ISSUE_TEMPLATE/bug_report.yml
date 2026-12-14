@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [TV app, Zen Board tab or editor, Installer add-on, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV model and firmware
+      description: Model (e.g. QN55Q80R) and firmware (TV menu → Support → About this TV).
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant, Zen Board and add-on versions
+      description: e.g. HA 2026.12.2, Zen Board 0.1.0, add-on 0.1.0, installation type (OS, Supervised...)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Home Assistant log lines about `zenboard`, the installer's log, a photo of the TV. Remove tokens and IPs you do not want public.
+      render: text

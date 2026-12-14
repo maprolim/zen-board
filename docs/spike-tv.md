@@ -1,5 +1,7 @@
 # TV spike (Zen Board TV): report
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 Date: 2026-12-13. TV: Samsung QN55Q80R (2019), always reached over the network. Throwaway code in `spikes/tv/`.
 State: **done**. Both install paths worked with the same certificate. Video works through MJPEG; AVPlay only with HLS-TS (see Video).
 
@@ -14,7 +16,7 @@ State: **done**. Both install paths worked with the same certificate. Video work
    - The TV already had the mode on, pointing to `.23`.
    - The digits typed on the on-screen keyboard and through HA's `remote.send_command` **did not open** the menu. The user changed the IP themselves.
    - To check without going to the TV: `https://<tv>:8002/api/v2/` shows `developerMode` and `developerIP`.
-4. `sdb connect 192.168.68.60` → `sdb shell 0 getduid` → DUID `KLCKEBBVMI4HY`.
+4. `sdb connect 192.168.1.51` → `sdb shell 0 getduid` → DUID `<DUID>`.
    That is the format the certificate needs. The `uuid:…` HA shows is a different format.
 5. Certificate Manager: **did not open** with the bundled JDK 8, because `eclipse.ini` has `--add-modules=ALL-SYSTEM`, which Java 8 rejects. I removed the line (the original is in `eclipse.ini.orig`).
    Opening it directly also works: `jdk\bin\javaw -jar plugins/org.eclipse.equinox.launcher_*.jar` (folder `tools\certificate-manager`).
@@ -25,7 +27,7 @@ State: **done**. Both install paths worked with the same certificate. Video work
 ## Certificate
 
 - Author and distributor are valid for **1 year** (issued 2026-12-13, valid until 2027-12-13).
-- The distributor has SAN `URN:tizen:deviceid=KLCKEBBVMI4HY`, that is, **this TV only**. New TV = new distributor.
+- The distributor has SAN `URN:tizen:deviceid=<DUID>`, that is, **this TV only**. New TV = new distributor.
 - The distributor carries the Samsung account's e-mail.
 - Files in `%USERPROFILE%\SamsungCertificate\zenboard\` (`author.p12`, `distributor.p12`, `device-profile.xml`). Passwords in `profiles.xml` of `tizen-studio-data`.
 - Needs a human Samsung login once. After that, packaging and installing is 100% CLI.
@@ -51,7 +53,7 @@ State: **done**. Both install paths worked with the same certificate. Video work
 - `getSupportedKeys` returns 46 keys.
 - `registerKey` succeeded for every key we asked for: 0 to 9, the four color keys, all media keys, Channel ±, Info, Guide, Caption, Tools, Search, Exit.
 - Received with the real remote: Red 403, Green 404, Yellow 405, Blue 406, MediaPlayPause 10252, arrows 37 to 40, Enter 13, Back 10009.
-- **Keys sent by HA (`remote.sala`, samsungtv) did not reach the app.**
+- **Keys sent by HA (`remote.living_room_tv`, samsungtv) did not reach the app.**
 
 ## WebSocket with HA
 
@@ -98,7 +100,7 @@ State: **done**. Both install paths worked with the same certificate. Video work
 - Script `spikes/tv/samstream_path.py`. It loads only the `sdb`, `signing`, `apps`, `const` and `exceptions` modules from the clone (`%USERPROFILE%\Downloads\samstream-src`, commit `f151b42`).
 - The whole package needs Python ≥ 3.14 (it uses `except A, B:`), but these modules run on 3.12 with just the `cryptography` dependency.
 - **The same certificate works.** `SigningIdentity.from_p12` opened Tizen Studio's `author.p12` and `distributor.p12`. The passwords were typed by the user in a terminal (`getpass`).
-- Result: connection in 0.19 s, `getduid` = `KLCKEBBVMI4HY`, signing in 0.14 s, install through `vd_appinstall` in **2.4 to 3.1 s**.
+- Result: connection in 0.19 s, `getduid` = `<DUID>`, signing in 0.14 s, install through `vd_appinstall` in **2.4 to 3.1 s**.
 - Tizen 5.0 did not need `device-profile.xml`.
 - The TV's `sdbd` takes **one connection at a time**: with Tizen's `sdb` server running, the Python client is refused. Stop the server (`sdb kill-server`) first.
 - The client uses its own RSA key (`.sdbkey.pem`, outside git). The TV accepted it without asking anything.

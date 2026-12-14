@@ -1,5 +1,7 @@
 # HAT distribution research
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 Session C of wave 1. Web research on 2026-12-13, no code. Legend: **[confirmed]** comes from an official page or source code I read; **[report]** comes from a forum/user; **[uncertain]** no source found, it is inference.
 
 (HAT, "HA Tizen", was the project's working name; it is now Zen Board.)

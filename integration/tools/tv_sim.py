@@ -1,6 +1,6 @@
 """Fake Zen Board TV: does the TV side of docs/link-protocol.md.
 
-    python integration/tools/tv_sim.py http://192.168.68.250:8123 [--name "Living room"] [--device sim-1]
+    python integration/tools/tv_sim.py http://192.168.1.10:8123 [--name "Living room"] [--device sim-1]
 
 Shows the code, waits for it to be typed in the Zen Board panel, then connects to the HA
 WebSocket with the token it got and prints its profile. It stays connected so you can see

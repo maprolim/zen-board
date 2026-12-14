@@ -1,5 +1,7 @@
 # Zen Board: base plan
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 The project's reference document. Every work session starts by reading this file.
 Decisions change here first, then in the code.
 

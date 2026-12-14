@@ -10,7 +10,7 @@ in the Zen Board tab, on the PC. The integration then creates a credential for t
 
 ## How the TV finds HA
 
-The TV needs HA's address (e.g. `http://192.168.68.250:8123`) before anything else.
+The TV needs HA's address (e.g. `http://192.168.1.10:8123`) before anything else.
 In the MVP it comes from the app's configuration (installed by hand). In v1 the installer add-on writes the address
 into the `.wgt` when installing. The TV does not discover HA by itself (the web app cannot do mDNS).
 

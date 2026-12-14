@@ -22,11 +22,11 @@ CPU is `tizen.systeminfo` CPU load averaged over 10 to 20 s; idle with the dashb
 
 | Path | Start (first picture) | Frame rate | Lag behind live | CPU | Memory | Verdict |
 |---|---|---|---|---|---|---|
-| HA MJPEG (`camera_proxy_stream`), Muro 1 | 0.1 s | **2.1 fps** (1280×720, 3.9 Mbit/s) | not measured | 9.6 % | ~-50 MB free while two streams were open | Works, few frames: Frigate re-encodes at its detection rate |
-| MSE, Muro 1 **sub** stream (1280×720 H.264 Main) | 0.9 to 1.5 s | **~10 fps** (203 frames in 20 s, none dropped), 1 Mbit/s | 0.53 s (one run 1.4 s) | 11 to 12 % | -10 to -30 MB, back after stop | **Smooth. Chosen** |
-| MSE, Interfone sub (640×480 H.264 High) | 2.3 s | ~10 fps (153 in 15 s), 0.28 Mbit/s | 0.50 s | 11.5 % | -13 MB, back after stop | Smooth |
-| MSE, Sala (Tapo, H.264 High) | 0.65 s | ~14.7 fps (147 in 10 s) | 0.56 s | 12 % | small | Smooth |
-| MSE, main streams above 1080p (Muro 1 2560×1440, Interfone 2560×1920, Corredor 2688×1520) | 0.9 to 1.9 s | **0 to 2 fps** | grows, 1.5 to 2.9 s | 11 to 19 % | | **Fails**: the TV's MSE decoder does not keep up above 1080p |
+| HA MJPEG (`camera_proxy_stream`), Camera A | 0.1 s | **2.1 fps** (1280×720, 3.9 Mbit/s) | not measured | 9.6 % | ~-50 MB free while two streams were open | Works, few frames: Frigate re-encodes at its detection rate |
+| MSE, Camera A **sub** stream (1280×720 H.264 Main) | 0.9 to 1.5 s | **~10 fps** (203 frames in 20 s, none dropped), 1 Mbit/s | 0.53 s (one run 1.4 s) | 11 to 12 % | -10 to -30 MB, back after stop | **Smooth. Chosen** |
+| MSE, Doorbell sub (640×480 H.264 High) | 2.3 s | ~10 fps (153 in 15 s), 0.28 Mbit/s | 0.50 s | 11.5 % | -13 MB, back after stop | Smooth |
+| MSE, Camera B (Tapo, H.264 High) | 0.65 s | ~14.7 fps (147 in 10 s) | 0.56 s | 12 % | small | Smooth |
+| MSE, main streams above 1080p (Camera A 2560×1440, Doorbell 2560×1920, Camera D 2688×1520) | 0.9 to 1.9 s | **0 to 2 fps** | grows, 1.5 to 2.9 s | 11 to 19 % | | **Fails**: the TV's MSE decoder does not keep up above 1080p |
 | WebRTC through HA (`camera/webrtc/offer`) | | | | | | **Fails**: the TV's WebRTC offers only VP8/VP9; every camera sends H.264 (`codecs not matched`). Frigate's entities answer 500 |
 | AVPlay with go2rtc HLS-TS or RTSP | | | | | | **Not tried**: needs a go2rtc port exposed on the HA host; MSE made it unnecessary |
 
@@ -37,18 +37,18 @@ frame on screen"; glass-to-glass latency was not measured (DevTools screenshots 
 ### What limits the frame rate now: the cameras
 
 The TV shows every frame it receives (no dropped frames in any run). What go2rtc sends, counted on the PC
-(fragments per second over 8 s): Muro 1 main ~12 fps, Muro 1 sub ~10 fps, Jardim sub ~14 fps, Interfone sub ~6 fps.
-So the picture is as smooth as the camera's stream. The author found it "slightly better than before" on Muro 1 at
+(fragments per second over 8 s): Camera A main ~12 fps, Camera A sub ~10 fps, Camera C sub ~14 fps, Doorbell sub ~6 fps.
+So the picture is as smooth as the camera's stream. The author found it "slightly better than before" on Camera A at
 ~10 fps. To make it smoother, raise the **sub stream's frame rate in the camera** (its own web page, e.g. 15 to 20
 fps). Frigate's detection keeps its own `detect.fps`, so this costs little on the HA host.
 
 ### Check inside the app (dev build, 2026-12-13)
 
 The branch running in Zen Board on the TV, with the author's dashboard:
-- Muro 1 (main 2560×1440) switched by itself to `Frigate_Frente_Muro_1_sub`: 1280×720, ~11 fps, snapshot hidden
+- Camera A (main 2560×1440) switched by itself to `Frigate_Camera_A_sub`: 1280×720, ~11 fps, snapshot hidden
   under the video.
-- Interfone (`camera.interfone_fluent`, not from Frigate): MJPEG, as expected.
-- Sala (Frigate): MSE.
+- Doorbell (`camera.doorbell`, not from Frigate): MJPEG, as expected.
+- Camera B (Frigate): MSE.
 - Scrolling the camera off screen removed the `<video>` (player freed); scrolling back started it again.
 - Not checked on the TV: the app going to the background (`visibilitychange`) and `max_live_video` above 1.
 

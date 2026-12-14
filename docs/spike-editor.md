@@ -1,5 +1,7 @@
 # Editor spike: TV view in HA's native editor
 
+> Background document (history or research), not user instructions. Current docs: [README](../README.md), [docs index](README.md).
+
 Session B of wave 1, 2026-12-13. Code in `spikes/editor/`, screenshots in `spikes/editor/prints/`.
 
 ## Summary
