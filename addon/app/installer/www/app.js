@@ -380,7 +380,15 @@ function wire() {
 }
 
 async function main() {
-  if ((navigator.language || "").toLowerCase().startsWith("pt")) {
+  // Ingress is same-origin with the HA frontend, which keeps the user's language in
+  // localStorage ("selectedLanguage", JSON-encoded). Fall back to the browser language.
+  let lang = "";
+  try {
+    lang = JSON.parse(window.parent.localStorage.getItem("selectedLanguage") || "null") || "";
+  } catch (_) {
+    try { lang = JSON.parse(localStorage.getItem("selectedLanguage") || "null") || ""; } catch (_2) {}
+  }
+  if ((lang || navigator.language || "").toLowerCase().startsWith("pt")) {
     try {
       T = { ...EN, ...(await (await fetch("static/i18n/pt-BR.json")).json()) };
     } catch (_) {
