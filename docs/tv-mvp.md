@@ -112,7 +112,7 @@ Lessons from the test:
 ## Left for later
 
 - The `grid` card's `square` is ignored. A camera icon on the floor plan does not open the camera (in HA it opens the details).
-- Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears), view badges,
+- Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears),
   tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
 - `navigate`/`url`/`more-info` do nothing beyond the default: no details screen on the TV.
 - **Zoom or border changed in the tab** only arrive when some dashboard is saved or the TV reconnects: the integration does not announce profile changes.
@@ -121,3 +121,21 @@ Lessons from the test:
 - `homeassistant.local` (mDNS) was not tested: the scan found it by IP.
 - The scan only covers the TV's `/24` network.
 - Visual test done by the user looking at the TV; screenshots through DevTools still do not work.
+
+## View badges and header (0.2.2)
+
+The TV draws the top area of a sections view as the native editor shows it: the header card, then or before the
+badges (`header.badges_position`, default bottom), `layout: start|center` (`responsive` is `start`: the TV is wide).
+
+- **Badges**: type `entity` (or an entity id) with `icon`, `name`/`show_name`, `show_state`, `state_content` (`state` and
+  attributes only), `show_entity_picture`, `color` and `visibility` (`state`, `numeric_state`, `and`/`or`/`not`; other
+  conditions count as true). OK does something only with an explicit `toggle` or `perform-action` tap action (same
+  `runAction`, so `confirmation` and the lock rules apply); no tap action or `more-info` does nothing, since the TV
+  has no details dialog and an alarm badge must never fire by accident.
+- **Header**: a `markdown` card. Its template is rendered by Home Assistant (`render_template` subscription, allowed for
+  the TV's non-admin user: the frontend's own markdown card uses it for every user), so it follows state changes.
+  The Markdown renderer is a small subset (headings, paragraphs, lists, bold, italic, code; links keep their text).
+- **`{{ user }}` is the TV's own HA user** ("Zen Board · TV Sala"), not a person: the header says "Hello Zen Board · TV Sala".
+  A later option may substitute a display name.
+- **Not drawn, and warned about in the tab and the editor frame**: other badge types, other header cards, `footer`,
+  `background`. The TV reports what it draws in `profile.badges` and `profile.header` (docs/link-protocol.md).

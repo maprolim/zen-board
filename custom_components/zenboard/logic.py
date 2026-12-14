@@ -149,7 +149,7 @@ def clean_profile(raw) -> dict:
         out["safe_area"] = _num(raw["safe_area"], 0, 0.2)
     if "max_live_video" in raw:
         out["max_live_video"] = _num(raw["max_live_video"], 0, 16, int)
-    for key, limit in (("cards", 64), ("codecs", 32)):
+    for key, limit in (("cards", 64), ("codecs", 32), ("badges", 16), ("header", 16)):
         if key in raw:
             v = raw[key]
             if not isinstance(v, list) or len(v) > limit:

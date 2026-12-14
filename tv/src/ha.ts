@@ -34,8 +34,19 @@ export function keepAlive(conn: Connection): void {
 export function makeHass(conn: Connection, haUrl: string, onChange: () => void, confirm: Hass["confirm"]): Hass & { watch(ids: string[]): void } {
   const states: Record<string, Entity> = {};
   let unsub: (() => void) | undefined;
+  let templates: Array<Promise<() => void>> = [];
   return {
     states,
+    user: "",
+    template(template, variables, onResult, onError) {
+      // The TV's user may use render_template (the frontend's own markdown card does, for every user).
+      const sub = conn.subscribeMessage<any>(
+        (ev) => (ev.error ? onError(String(ev.error)) : onResult(String(ev.result == null ? "" : ev.result))),
+        { type: "render_template", template, variables, report_errors: true },
+      );
+      sub.catch((e) => onError(String((e && e.message) || JSON.stringify(e))));
+      templates.push(sub);
+    },
     callService: (d, s, data, target) => {
       callService(conn, d, s, data, target as any).catch((e) => console.log("service failed", d, s, JSON.stringify(e)));
     },
@@ -53,6 +64,8 @@ export function makeHass(conn: Connection, haUrl: string, onChange: () => void, 
       }),
     maxLive: 1,
     watch(ids) {
+      for (const s of templates) s.then((off) => off(), () => {}); // a new drawing subscribes again
+      templates = [];
       if (unsub) unsub();
       unsub = undefined;
       for (const k of Object.keys(states)) delete states[k];

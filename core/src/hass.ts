@@ -20,6 +20,11 @@ export interface Hass {
   history(entityIds: string[], hours: number): Promise<Record<string, Array<{ s: string; lu: number }>>>;
   /** Live video players the TV can hold at once (`max_live_video` of the profile). */
   maxLive: number;
+  /** Name of the TV's HA user: the `{{ user }}` of header templates. */
+  user?: string;
+  /** Asks HA to render a template (`render_template`) and calls `onResult` now and on each change, `onError` if
+   *  it fails. Subscriptions end with the next `watch`. Absent: the template text is shown as it is. */
+  template?(template: string, variables: Record<string, unknown>, onResult: (text: string) => void, onError: (message: string) => void): void;
 }
 
 export function domainOf(entityId: string): string {

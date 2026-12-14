@@ -1,5 +1,5 @@
 // What the TV tells about itself (Tizen APIs). Outside a TV (PC browser) everything degrades to defaults.
-import { SUPPORTED } from "../../core/src/render";
+import { SUPPORTED, SUPPORTED_BADGES, SUPPORTED_HEADER } from "../../core/src/render";
 
 declare const tizen: any;
 const onTv = typeof tizen !== "undefined";
@@ -29,6 +29,8 @@ export async function tvProfile(): Promise<Record<string, unknown>> {
   const p: Record<string, unknown> = {
     resolution: [window.innerWidth || 1920, window.innerHeight || 1080],
     cards: SUPPORTED,
+    badges: SUPPORTED_BADGES, // view badges by type
+    header: SUPPORTED_HEADER, // header card types
   };
   const ms = (window as any).MediaSource;
   if (ms) {

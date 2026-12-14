@@ -29,7 +29,7 @@ from .logic import (
 )
 
 DOMAIN = "zenboard"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 STATIC = "/zenboard_static"
 VIEW_JS = f"{STATIC}/zenboard-tv-view.js?v={VERSION}"
 TOKEN_DAYS = 3650  # revoked by unlinking (the TV's user is deleted), not by time

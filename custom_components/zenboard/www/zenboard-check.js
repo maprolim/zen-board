@@ -1,5 +1,5 @@
 // Compatibility rules: card config + TV profile -> list of warnings (empty = ok).
-// shortcut: only card type and live-video count, add per-card needs when the core declares them.
+// shortcut: only card/badge/header types and live-video count, add per-card needs when the core declares them.
 import { t } from "./zenboard-i18n.js";
 
 const isLiveVideo = (c) =>
@@ -23,8 +23,33 @@ export function checkView(viewConfig, profile) {
       }
     });
   });
+  out.push(...checkViewParts(viewConfig, profile));
   return out;
 }
+
+// The view's top area and the rest of what sits outside the sections. Items have `where` instead of section/card.
+// A profile without `badges`/`header` (an app from before they were drawn) draws none of them.
+function checkViewParts(view, profile) {
+  const out = [];
+  (view.badges || []).forEach((b, i) => {
+    const type = (typeof b === "string" ? "entity" : b?.type) || "entity";
+    if (!(profile.badges || []).includes(type)) {
+      out.push({ where: t("badge {n}", { n: i + 1 }), reason: t('the TV does not draw the "{type}" badge', { type }) });
+    }
+  });
+  const header = view.header?.card?.type;
+  if (header && !(profile.header || []).includes(header)) {
+    out.push({ where: t("header"), reason: t('the TV does not draw the "{type}" header card', { type: header }) });
+  }
+  if (view.footer) out.push({ where: t("footer"), reason: t("the TV does not draw the view footer") });
+  if (view.background) out.push({ where: t("background"), reason: t("the TV does not draw the view background") });
+  return out;
+}
+
+// One line per warning, for the tab and the TV view.
+export const describe = (w) => w.where
+  ? t("view {where}: {reason}", w)
+  : t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason });
 
 export const TV_VIEW = "custom:zenboard-tv-view";
 
