@@ -63,7 +63,7 @@ The branch running in Zen Board on the TV, with the author's dashboard:
    there is no picture in 10 s, or the stream stops (HA restart). After three smooth failures in a row the card stays
    on MJPEG until the user switches camera.
 4. At most `max_live_video` cameras play at once (profile; 1 today). The newest choice wins; the others show a
-   snapshot every 10 s.
+   snapshot every 0.5 s (the next one is requested when the last has loaded).
 5. A camera scrolled off screen (IntersectionObserver), on a dashboard that was redrawn, or with the app in the
    background stops: the WebSocket closes and the `<video>` is detached and reset, which frees the hardware
    decoder. It plays again when it comes back on screen.

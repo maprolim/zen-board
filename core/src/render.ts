@@ -528,7 +528,7 @@ if (typeof document !== "undefined")
   });
 
 /** A camera at a time, with its name chips below; OK on a chip switches. Live within max_live_video:
- * smooth video when the TV has a path for that camera, else MJPEG; the others show a snapshot every 10 s. */
+ * smooth video when the TV has a path for that camera, else MJPEG; the others show a snapshot refreshed about twice a second. */
 function cameraCard(c: any, hass: Hass): Painted {
   const list = (c.cameras || []).filter((k: any) => k.camera_entity);
   const el = h("div", "zb-card zb-cam");
@@ -623,6 +623,11 @@ function cameraCard(c: any, hass: Hass): Painted {
     },
   };
   cams.push(me);
+  // Not live: a new snapshot as soon as the last one has loaded (~2 per second), so four cameras need no four video decoders.
+  const refresh = setInterval(() => {
+    if (!document.body.contains(el)) return clearInterval(refresh as any);
+    if (started && !holds() && visible && !document.hidden && img.complete) snapshot();
+  }, 500);
   if (observer) observer.observe(el);
   if (!sweeper) sweeper = setInterval(sweep, 2000) as any;
 
@@ -641,7 +646,6 @@ function cameraCard(c: any, hass: Hass): Painted {
       if (!list.length) return;
       // The first start waits for the drawing to be on the page (renderView paints before it is attached).
       if (!started) setTimeout(() => started || start(false));
-      else if (!holds() && visible && Date.now() - snapAt > 10000) snapshot(); // not live: snapshot every 10 s
     },
   };
 }
