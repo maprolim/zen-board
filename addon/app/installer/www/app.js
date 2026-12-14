@@ -54,7 +54,8 @@ const EN = {
   forget: "Forget",
   working: "Working...",
   done_install: "Installed Zen Board {v} on {name}.",
-  signin_need_tv: "Check a TV first (its developer mode must point to this Home Assistant): the certificate lists the TVs it may install on.",
+  signin_need_tv: "No TV is ready. The certificate lists the TVs it may install on, so a TV must be on and its developer mode must point to this Home Assistant.",
+  signin_check_failed: "check failed (see the log)",
   signin_steps: "Run this on the computer where you use the browser. It opens Samsung's sign-in page; sign in there with your Samsung account. Your password goes only to Samsung.",
   signin_windows: "Windows (PowerShell):",
   signin_unix: "macOS or Linux (Terminal):",
@@ -270,10 +271,18 @@ async function loadRelease() {
 
 async function startSignin() {
   const box = $("#signin-box");
-  const ips = state.tvs.filter((tv) => tv.duid).map((tv) => tv.ip);
   box.className = "";
+  // The DUID is only known after a "Check", so run it here for every TV that is ready.
+  if (!state.tvs.length) await loadTvs(true);
+  if (!state.tvs.some((tv) => tv.duid)) {
+    for (const tv of state.tvs.filter((x) => x.reachable && x.developer_ip_ok)) {
+      try { upsert(await api(`api/tvs/${tv.ip}/check`, { method: "POST" })); } catch (err) { log(`${tv.name || tv.ip}: ${err.message}`, "bad"); }
+    }
+  }
+  const ips = state.tvs.filter((tv) => tv.duid).map((tv) => tv.ip);
   if (!ips.length) {
-    box.innerHTML = `<p class="warn">${t("signin_need_tv")}</p>`;
+    const why = state.tvs.map((tv) => `${esc(tv.name || tv.ip)}: ` + (!tv.reachable ? t("off") : !tv.developer_mode ? t("dev_off") : !tv.developer_ip_ok ? t("dev_wrong", { dev: esc(tv.developer_ip), host: esc(tv.host_ip) }) : t("signin_check_failed")));
+    box.innerHTML = `<p class="warn">${t("signin_need_tv")}</p>${why.map((w) => `<div class="hint">${w}</div>`).join("")}`;
     return;
   }
   let item;
@@ -380,7 +389,15 @@ function wire() {
 }
 
 async function main() {
-  if ((navigator.language || "").toLowerCase().startsWith("pt")) {
+  // Ingress is same-origin with the HA frontend, which keeps the user's language in
+  // localStorage ("selectedLanguage", JSON-encoded). Fall back to the browser language.
+  let lang = "";
+  try {
+    lang = JSON.parse(window.parent.localStorage.getItem("selectedLanguage") || "null") || "";
+  } catch (_) {
+    try { lang = JSON.parse(localStorage.getItem("selectedLanguage") || "null") || ""; } catch (_2) {}
+  }
+  if ((lang || navigator.language || "").toLowerCase().startsWith("pt")) {
     try {
       T = { ...EN, ...(await (await fetch("static/i18n/pt-BR.json")).json()) };
     } catch (_) {
