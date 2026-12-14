@@ -116,6 +116,13 @@ Describe "dev-deploy" {
       $global:lockJson | Should Match "integration"
       $global:lockJson | Should Not Match "tv"
     }
+    It "-Force keeps the parts another branch left when it restores one of them" {
+      Reset-Fake ((@{ owner = "other/branch"; parts = @("integration 1.0-dev.abc", "tv (dev build)"); since = "t0"; updated = "t0" }) | ConvertTo-Json -Compress) @("10.0.0.1")
+      $env:ZENBOARD_TV_IPS = "10.0.0.1"
+      Deploy -Restore -Force -Only integration
+      $global:lockJson | Should Match "tv"
+      $global:lockJson | Should Not Match "integration"
+    }
     It "releases an empty lock without touching anything" {
       Reset-Fake (Lock-Json @()) @()
       Deploy -Restore

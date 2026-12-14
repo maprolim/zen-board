@@ -123,7 +123,7 @@ function PartKey([string]$part) { $k = $part.Split(" ")[0].ToLower(); if ($k -eq
 function Set-Lock($lock, $parts, [bool]$create, $drop = @()) {
   $same = $lock -and $lock.owner -eq $branch
   $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-  $json = [pscustomobject]@{ owner = $branch; parts = @(@(if ($same) { @($lock.parts) | Where-Object { $old = $_; -not (@($parts) + @($drop) | Where-Object { (PartKey $_) -eq (PartKey $old) }) } }) + @($parts)); since = $(if ($same) { $lock.since } else { $now }); updated = $now } | ConvertTo-Json -Compress
+  $json = [pscustomobject]@{ owner = $branch; parts = @(@(if ($lock) { @($lock.parts) | Where-Object { $old = $_; -not (@($parts) + @($drop) | Where-Object { (PartKey $_) -eq (PartKey $old) }) } }) + @($parts)); since = $(if ($same) { $lock.since } else { $now }); updated = $now } | ConvertTo-Json -Compress
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
   $noclobber = if ($create) { "set -C; " } else { "" }  # a racing claim fails instead of overwriting
   Remote "sudo mkdir -p /share/zenboard/dev && echo $b64 | base64 -d | sudo sh -c '${noclobber}cat > $lockFile'" | Out-Null
