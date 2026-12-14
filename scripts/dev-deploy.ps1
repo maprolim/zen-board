@@ -7,7 +7,8 @@
     integration  copies custom_components/zenboard with version <manifest>-dev.<sha>, restarts HA, waits for it
     tv           builds the .wgt and has the installer add-on sign and install it on the TV
     addon        (only when addon/ differs from main) runs it as the local add-on zenboard_installer_dev
-  -Restore puts back the released integration, the released TV app and the public installer add-on.
+  -Restore puts back only the parts the lock says were deployed (integration, TV app, installer add-on): the TV
+  does not need to be on when its app was never changed. It releases the lock once nothing is left to restore.
 
   One session at a time: the first deploy writes a lock (/share/zenboard/dev/lock.json on the HA host) with the
   branch name and the parts deployed. Another branch's deploy or -Restore refuses and names the owner. The same
@@ -16,7 +17,9 @@
 
   Settings (parameter > environment variable > scripts/dev-deploy.local.json, which git ignores):
     -HaHost  ZENBOARD_HA_HOST   Home Assistant host (no default: it is private)
-    -TvIp    ZENBOARD_TV_IP     the TV's IP (only for the tv part)
+    -TvIp    ZENBOARD_TV_IP     the TV's IP: overrides the search below (only for the tv part)
+    (none)   ZENBOARD_TV_IPS    candidate TV IPs, comma-separated (JSON tvIps: an array), cable first, then Wi-Fi;
+                                the first that answers a ping from the HA host is used (JSON tvIp / ZENBOARD_TV_IP is one more candidate)
     -KeyFile ZENBOARD_SSH_KEY   default ~/.ssh/zenboard_dev
     -SshUser ZENBOARD_SSH_USER  default hassio
 
@@ -44,7 +47,7 @@ function Pick($value, $envName, $key, $default = $null) {
   return $default
 }
 $HaHost = Pick $HaHost "ZENBOARD_HA_HOST" "haHost"
-$TvIp = Pick $TvIp "ZENBOARD_TV_IP" "tvIp"
+$tvCandidates = @(@(Pick $null "ZENBOARD_TV_IPS" "tvIps") + @(Pick $null "ZENBOARD_TV_IP" "tvIp") | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 $KeyFile = Pick $KeyFile "ZENBOARD_SSH_KEY" "keyFile" (Join-Path $HOME ".ssh/zenboard_dev")
 $SshUser = Pick $SshUser "ZENBOARD_SSH_USER" "sshUser" "hassio"
 if (-not $HaHost) { throw "Set -HaHost, ZENBOARD_HA_HOST or haHost in scripts/dev-deploy.local.json" }
@@ -97,6 +100,13 @@ function Installer-Start([string]$slug) {
   }
   throw "The installer add-on did not answer"
 }
+# -TvIp wins; otherwise the first candidate that answers a ping from the HA host (the TV is on that network; the PC may not be).
+function Resolve-TvIp {
+  if ($TvIp) { return $TvIp }
+  if (-not $tvCandidates) { throw "Set -TvIp, ZENBOARD_TV_IPS or tvIps in scripts/dev-deploy.local.json" }
+  foreach ($ip in $tvCandidates) { if ((Remote "ping -c1 -W2 $ip >/dev/null 2>&1 && echo up; true") -match "up") { return $ip } }
+  throw "The TV did not answer on any of the $($tvCandidates.Count) configured addresses (is it on? Wake-on-LAN only works on Wi-Fi)"
+}
 function Dev-Addon-Installed { try { (Ha "apps info $devSlug") -match "version:" } catch { $false } }
 
 $lockFile = "/share/zenboard/dev/lock.json"
@@ -108,13 +118,21 @@ function Assert-Lock($lock) {
   if (-not $Force) { throw "The HA test target is locked by $(Describe-Lock $lock). Wait for that session, or ask the user (-Force takes over a stale lock)." }
   Write-Host "FORCE: taking over the lock of $(Describe-Lock $lock)"
 }
-function Set-Lock($lock, $parts, [bool]$create) {
+# A part is named by the first word of its lock entry (older locks: "TV app", "installer add-on").
+function PartKey([string]$part) { $k = $part.Split(" ")[0].ToLower(); if ($k -eq "installer") { "addon" } else { $k } }
+function Set-Lock($lock, $parts, [bool]$create, $drop = @()) {
   $same = $lock -and $lock.owner -eq $branch
   $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-  $json = [pscustomobject]@{ owner = $branch; parts = @(@(if ($same) { @($lock.parts) | Where-Object { $old = $_; -not (@($parts) | Where-Object { $_.Split(" ")[0] -eq $old.Split(" ")[0] }) } }) + @($parts)); since = $(if ($same) { $lock.since } else { $now }); updated = $now } | ConvertTo-Json -Compress
+  $json = [pscustomobject]@{ owner = $branch; parts = @(@(if ($lock) { @($lock.parts) | Where-Object { $old = $_; -not (@($parts) + @($drop) | Where-Object { (PartKey $_) -eq (PartKey $old) }) } }) + @($parts)); since = $(if ($same) { $lock.since } else { $now }); updated = $now } | ConvertTo-Json -Compress
   $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
   $noclobber = if ($create) { "set -C; " } else { "" }  # a racing claim fails instead of overwriting
   Remote "sudo mkdir -p /share/zenboard/dev && echo $b64 | base64 -d | sudo sh -c '${noclobber}cat > $lockFile'" | Out-Null
+}
+
+# Takes a restored part off the lock; the last one releases the lock itself.
+function Release-Part([string]$key) {
+  $lock = Get-Lock
+  if (@(@($lock.parts) | Where-Object { $_ -and (PartKey $_) -ne $key })) { Set-Lock $lock @() $false @($key) } else { Remote "sudo rm -f $lockFile" | Out-Null; Write-Host "Lock released" }
 }
 
 try {
@@ -129,34 +147,47 @@ try {
     return
   }
   Assert-Lock $lock
-  if (-not $lock) { Set-Lock $null @() $true }
+  if (-not $lock -and -not $Restore) { Set-Lock $null @() $true }
 
   if ($Restore) {
-    $tag = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ "User-Agent" = "zenboard-dev-deploy" }).tag_name
-    Write-Host "Restoring release $tag"
-    if ($Only -in "all", "integration") {
+    # Only what the lock says was deployed is put back, so a TV that was never touched need not be on.
+    if (-not $lock) { Write-Host "No lock: nothing is deployed from a branch"; return }
+    $keys = @(@($lock.parts) | Where-Object { $_ } | ForEach-Object { PartKey $_ })
+    $todo = @($keys | Where-Object { $Only -eq "all" -or $_ -eq $Only })
+    if (-not $todo) {
+      if (-not $keys) { Remote "sudo rm -f $lockFile" | Out-Null; Write-Host "Lock released: nothing was deployed" } else { Write-Host "Nothing to restore for $Only (deployed: $($keys -join ', '))" }
+      return
+    }
+    foreach ($k in "integration", "addon", "tv") { if ($Only -in "all", $k -and $k -notin $todo) { Write-Host "Skipped ${k}: still the published one" } }
+    if ($todo -contains "integration" -or $todo -contains "tv") {
+      $tag = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ "User-Agent" = "zenboard-dev-deploy" }).tag_name
+      Write-Host "Restoring release $tag"
+    }
+    if ($todo -contains "integration") {
       Invoke-WebRequest "https://github.com/$repo/releases/download/$tag/zenboard.zip" -OutFile "$tmp/zenboard.zip" -UseBasicParsing
       Expand-Archive "$tmp/zenboard.zip" "$tmp/released"
       Install-Tree "$tmp/released" "/config/custom_components/zenboard"
       Restart-Ha
       $deployed += "integration $tag"
+      Release-Part "integration"
     }
-    if ($Only -in "all", "addon") {
+    if ($todo -contains "addon") {
       if (Dev-Addon-Installed) { Ha "apps stop $devSlug" | Out-Null; Ha "apps uninstall $devSlug" | Out-Null }
       Remote "sudo rm -rf /addons/zenboard_installer_dev" | Out-Null
       Ha "apps reload" | Out-Null
       Ha "apps start $installerSlug" | Out-Null
       $deployed += "public installer add-on"
+      Release-Part "addon"
     }
-    if ($Only -in "all", "tv") {
-      if (-not $TvIp) { throw "Set -TvIp, ZENBOARD_TV_IP or tvIp in scripts/dev-deploy.local.json" }
+    if ($todo -contains "tv") {
+      $TvIp = Resolve-TvIp
       Installer-Start $installerSlug
       Remote "curl -s -X DELETE http://127.0.0.1:8737/api/app/upload" | Out-Null
       $result = Remote ("curl -s -X POST -H 'Content-Type: application/json' -d '{""source"":""release"",""replace"":true}' http://127.0.0.1:8737/api/tvs/$TvIp/install")
       if ($result -notmatch '"ok": ?true') { throw "TV install failed: $result" }
       $deployed += "TV app $tag"
+      Release-Part "tv"
     }
-    if ($Only -eq "all") { Remote "sudo rm -f $lockFile" | Out-Null } else { Write-Host "Lock kept: only $Only was restored" }
     Write-Host "Restored: $($deployed -join ', ')"
     return
   }
@@ -177,6 +208,7 @@ try {
     foreach ($js in Get-ChildItem "$stage/www" -Filter *.js) {
       [IO.File]::WriteAllText($js.FullName, $pattern.Replace([IO.File]::ReadAllText($js.FullName), '${1}?v=' + $version))
     }
+    Set-Lock (Get-Lock) @("integration (installing)") $false
     Install-Tree $stage "/config/custom_components/zenboard"
     Restart-Ha
     $deployed += "integration $version"
@@ -184,7 +216,7 @@ try {
 
   # --- TV app --------------------------------------------------------------------
   if ($Only -in "all", "tv") {
-    if (-not $TvIp) { throw "Set -TvIp, ZENBOARD_TV_IP or tvIp in scripts/dev-deploy.local.json" }
+    $TvIp = Resolve-TvIp  # before the build: no point building when the TV is off
     Push-Location "$root/tv"
     $ErrorActionPreference = "Continue"  # npm warns on stderr
     try {
@@ -198,9 +230,10 @@ try {
     Installer-Start $slug
     $up = Remote "curl -s --data-binary @/tmp/zenboard-tv.wgt http://127.0.0.1:8737/api/app/upload; rm -f /tmp/zenboard-tv.wgt"
     if ($up -notmatch '"version"') { throw "The installer refused the package: $up" }
+    Set-Lock (Get-Lock) @("tv (installing)") $false  # recorded before the install, so -Restore puts the TV back even if it fails halfway
     $result = Remote ("curl -s -X POST -H 'Content-Type: application/json' -d '{""source"":""upload"",""replace"":true}' http://127.0.0.1:8737/api/tvs/$TvIp/install")
     if ($result -notmatch '"ok": ?true') { throw "TV install failed (is the TV on? developer host IP = HA?): $result" }
-    $deployed += "TV app (dev build)"
+    $deployed += "tv (dev build)"
   }
 
   # --- installer add-on ----------------------------------------------------------
@@ -212,11 +245,12 @@ try {
     $text = Get-Content $cfgPath -Raw
     $text = $text -replace '(?m)^slug: .*$', 'slug: zenboard_installer_dev' -replace '(?m)^name: .*$', 'name: Zen Board Installer (dev)' -replace '(?m)^version: "?([^"\r\n]*)"?', ('version: "$1-dev.' + $sha + '"')
     [IO.File]::WriteAllText($cfgPath, $text)
+    Set-Lock (Get-Lock) @("addon (installing)") $false
     Install-Tree $stage "/addons/zenboard_installer_dev"
     Ha "apps reload" | Out-Null
     if (Dev-Addon-Installed) { Ha "apps rebuild $devSlug" | Out-Null } else { Ha "apps install $devSlug" | Out-Null }
     Installer-Start $devSlug
-    $deployed += "installer add-on (dev, replaces the public one while it runs)"
+    $deployed += "addon (dev, replaces the public one while it runs)"
   }
 
   Set-Lock (Get-Lock) $deployed $false
