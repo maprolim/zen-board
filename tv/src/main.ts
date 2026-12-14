@@ -1,9 +1,12 @@
 // Zen Board TV: link screens, then the TV's dashboard drawn by the core painter.
 import { Connection, ERR_INVALID_AUTH } from "home-assistant-js-websocket";
 import { CSS, renderView, viewEntities } from "../../core/src/render";
-import { connect, makeHass } from "./ha";
-import { normalizeUrl, Pairing, probe, scan, showCode, startPairing } from "./link";
+import { setLiveVideo } from "../../core/src/render";
+import { mseVideo } from "./video";
+import { authOk, connect, keepAlive, makeHass } from "./ha";
+import { normalizeUrl, Pairing, probe, PROTOCOL, relocate, scan, showCode, startPairing } from "./link";
 import { focusEl, focusFirst, listen } from "./nav";
+import { getToken, setToken } from "./token";
 import { deviceId, exitApp, tvIp } from "./tv";
 import { setLanguage, t } from "../../core/src/i18n.ts";
 
@@ -12,9 +15,15 @@ setLanguage(navigator.language);
 const store = {
   get ha() { return localStorage.getItem("zb_ha_url") || ""; },
   set ha(v: string) { v ? localStorage.setItem("zb_ha_url", v) : localStorage.removeItem("zb_ha_url"); },
-  get token() { return localStorage.getItem("zb_token") || ""; },
-  set token(v: string) { v ? localStorage.setItem("zb_token", v) : localStorage.removeItem("zb_token"); },
+  get token() { return getToken(); },
+  set token(v: string) { setToken(v); },
 };
+
+/** Starts over from the saved address and token, with an optional note for the next screen. */
+function restart(note?: string) {
+  if (note) localStorage.setItem("zb_note", note);
+  location.reload();
+}
 
 const style = document.createElement("style");
 style.textContent = CSS + `
@@ -114,7 +123,8 @@ async function tryAddress(url: string) {
   message("Zen Board", t("Connecting to {url}…", { url }));
   if (await probe(url, 5000)) {
     store.ha = url;
-    return pairScreen();
+    return store.token ? dashboard() : pairScreen(); // HA moved: the token may still be good there
+
   }
   const box = message("Zen Board", t("Could not find the Zen Board integration at {url}.", { url }), t("Check the address and that the Zen Board integration is installed in Home Assistant."));
   btn(box, t("Try again"), () => tryAddress(url));
@@ -137,6 +147,7 @@ async function pairScreen() {
   try {
     pairing = await startPairing(ha, deviceId());
   } catch (e) {
+    if ((e as any).protocol) return updateScreen((e as any).protocol, back);
     const box = message("Zen Board", t("Could not get a code: {error}", { error: (e as Error).message }), t("Trying again in 10 seconds."));
     btn(box, t("Another address"), back);
     focusFirst();
@@ -147,6 +158,9 @@ async function pairScreen() {
   const box = message(t("Link this TV"), t("On the computer, open Home Assistant → Zen Board tab → Link a TV, and type:"));
   el("div", "zb-code", showCode(pairing.code), box);
   el("div", "zb-small", t("Home Assistant at {address}. Back: change the address.", { address: ha.replace(/^https?:\/\//, "") }), box);
+  const note = localStorage.getItem("zb_note");
+  localStorage.removeItem("zb_note");
+  if (note) el("div", "zb-small", note, box);
   try {
     const r = await pairing.token;
     store.token = r.access_token;
@@ -156,56 +170,143 @@ async function pairScreen() {
   }
 }
 
+/** The TV app and the integration speak different protocol versions: say which side to update. */
+function updateScreen(ha: number, back = exitApp) {
+  const box = message(
+    t("Update needed"),
+    ha > PROTOCOL
+      ? t("The Zen Board integration in Home Assistant is newer than this TV app. Update the app on this TV.")
+      : t("This TV app is newer than the Zen Board integration in Home Assistant. Update the integration."),
+    t("Link protocol: TV {tv}, Home Assistant {ha}.", { tv: PROTOCOL, ha }),
+  );
+  onBack = back;
+  if (back !== exitApp) btn(box, t("Another address"), back);
+  focusFirst();
+}
+
 // 3. The dashboard.
 async function dashboard() {
   onBack = exitApp;
+  const ha = store.ha;
+  const address = ha.replace(/^https?:\/\//, "");
+  const unlinked = () => {
+    store.token = "";
+    restart(t("This TV is not linked to the Home Assistant at {address}. Link it again:", { address }));
+  };
+  const otherAddress = () => {
+    store.ha = ""; // the token stays: the next address may be the same HA
+    restart();
+  };
+
+  // While HA is out of reach: a banner over the dashboard first (HA restarting, a short drop), then a full screen
+  // that says why, offers another address and looks for HA on the network (it may have a new IP).
+  let painted: { el: HTMLElement; update(): void } | undefined;
+  let lostSince = Date.now(); // 0 = connected
+  let searched = 0;
+  let searching = false;
+  let shown = "";
+  const banner = el("div", "zb-banner", "");
+  const hideBanner = () => banner.parentNode && banner.parentNode.removeChild(banner);
+  const showLost = () => {
+    if (!lostSince) return;
+    const secs = (Date.now() - lostSince) / 1000;
+    if (secs < 30 && navigator.onLine) {
+      if (!painted) message("Zen Board", t("Connecting to Home Assistant…"));
+      else if (!banner.parentNode) document.body.appendChild((banner.textContent = t("Reconnecting to Home Assistant…"), banner));
+      return;
+    }
+    if (secs >= 60 && !searching && Date.now() - searched > 120000) {
+      searching = true;
+      tvIp()
+        .then((ip) => relocate(ip, ha, (u) => authOk(u, store.token)))
+        .then((url) => {
+          searching = false;
+          searched = Date.now();
+          if (!url || !lostSince) return;
+          lostSince = 0; // this screen stays until the restart
+          store.ha = url;
+          message("Zen Board", t("Home Assistant moved to {address}.", { address: url.replace(/^https?:\/\//, "") }));
+          setTimeout(restart, 2000);
+        });
+    }
+    const [title, small] = !navigator.onLine
+      ? [t("No network connection."), t("Check the TV's cable or Wi-Fi.")]
+      : [t("Home Assistant is not answering at {address}.", { address }), searching ? t("Looking for it on the network…") : t("Trying again…")];
+    if (shown === title + small) return; // keep the focus on the button
+    shown = title + small;
+    hideBanner();
+    if (painted) {
+      painted = undefined; // the states on screen are stale by now (and a camera stops streaming)
+      hass.watch([]);
+    }
+    const box = message("Zen Board", title, small);
+    btn(box, t("Another address"), otherAddress);
+    focusFirst();
+    onBack = exitApp;
+  };
+  setInterval(showLost, 5000);
+  window.addEventListener("offline", showLost);
+
   message("Zen Board", t("Connecting to Home Assistant…"));
   let conn: Connection;
   try {
-    conn = await connect(store.ha, store.token);
+    conn = await connect(ha, store.token);
   } catch (e) {
-    if (e === ERR_INVALID_AUTH) {
-      store.token = ""; // link undone in the Zen Board tab
-      return pairScreen();
-    }
+    if (e === ERR_INVALID_AUTH) return unlinked(); // setupRetry -1: nothing else should get here
     message("Zen Board", t("Could not connect: {error}", { error: String(e) }));
     return;
   }
-  conn.addEventListener("reconnect-error", (_c, err) => {
-    if (err === ERR_INVALID_AUTH) {
-      store.token = "";
-      location.reload();
-    }
-  });
-  const banner = el("div", "zb-banner", t("No connection to Home Assistant"));
-  conn.addEventListener("disconnected", () => document.body.appendChild(banner));
-  conn.addEventListener("ready", () => {
-    if (banner.parentNode) banner.parentNode.removeChild(banner);
-    load();
-  });
+  setLiveVideo(mseVideo(conn, ha)); // smooth camera video (MJPEG when a camera has no such path)
+  conn.addEventListener("reconnect-error", (_c, err) => err === ERR_INVALID_AUTH && unlinked());
+  conn.addEventListener("disconnected", () => ((lostSince = Date.now()), (shown = ""), showLost()));
+  conn.addEventListener("ready", () => ((lostSince = 0), hideBanner(), load()));
+  lostSince = 0;
+  keepAlive(conn);
 
-  let painted: { el: HTMLElement; update(): void } | undefined;
   let queued = false;
-  const hass = makeHass(conn, store.ha, () => {
+  const hass = makeHass(conn, ha, () => {
     if (queued || !painted) return;
     queued = true;
     requestAnimationFrame(() => ((queued = false), painted && painted.update()));
   }, confirmBox);
 
+  // One draw at a time; a change that arrives meanwhile draws again after it.
   let loading = false;
+  let again = false;
+  let retry: number | undefined;
+  let lastProfile = "";
   async function load() {
-    if (loading) return;
+    if (loading) return void (again = true);
     loading = true;
+    clearTimeout(retry);
     try {
       await draw();
     } catch (e) {
-      message("Zen Board", t("Could not read the dashboard: {error}", { error: JSON.stringify(e) }));
+      if (conn.connected) failed(e);
+      // else: "ready" draws again once HA is back
     }
     loading = false;
+    if (again) (again = false), load();
+  }
+
+  function failed(e: any) {
+    if (e && e.code === "not_found") return unlinked(); // HA lost this TV's entry
+    painted = undefined;
+    hass.watch([]);
+    lastProfile = "";
+    if (e && e.code === "unknown_command") message("Zen Board", t("The Zen Board integration is not running in Home Assistant."), t("Check it in Settings → Devices & services. Trying again in 30 seconds."));
+    else message("Zen Board", t("Could not read the dashboard: {error}", { error: JSON.stringify(e) }), t("Trying again in 30 seconds."));
+    retry = setTimeout(load, 30000) as any;
   }
 
   async function draw() {
     const p: any = await conn.sendMessagePromise({ type: "zenboard/profile" });
+    lastProfile = JSON.stringify(p);
+    if (p.protocol != null && p.protocol !== PROTOCOL) {
+      painted = undefined;
+      hass.watch([]);
+      return updateScreen(p.protocol); // redrawn on "ready" after HA restarts with the updated integration
+    }
     if (!p.dashboard) {
       painted = undefined;
       hass.watch([]);
@@ -242,7 +343,7 @@ async function dashboard() {
     const area = el("div", "zb-safe", undefined, screen);
     area.style.padding = safe * tvH + "px " + safe * tvW + "px";
     area.setAttribute("data-pad", String(safe * tvH)); // read back by nav (Tizen serializes CSS numbers as "1,25" in pt-BR)
-    painted = renderView(view, hass, tvW - 2 * safe * tvW);
+    painted = renderView(view, hass, tvW - 2 * safe * tvW, p.fill_width !== false);
     area.appendChild(painted.el);
     hass.watch(viewEntities(view));
 
@@ -262,6 +363,9 @@ async function dashboard() {
   // A dashboard edit (or one created for this TV) shows up without touching the TV. Any dashboard's save
   // fires it; re-reading the profile also picks up zoom/safe-area changes. Rare enough to not filter.
   conn.subscribeEvents(() => load(), "lovelace_updated");
+  // Profile changed in the tab; also how the integration knows this TV is connected (docs/link-protocol.md).
+  // Integrations before wave 4 answer unknown_command: then the profile is re-read on lovelace_updated only.
+  conn.subscribeMessage((p) => JSON.stringify(p) !== lastProfile && load(), { type: "zenboard/profile/subscribe" }).catch(() => {});
   await load();
 }
 

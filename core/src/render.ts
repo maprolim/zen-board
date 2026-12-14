@@ -1,7 +1,7 @@
 // Paints a HA `sections` view with plain DOM. Each card keeps an update() that re-reads hass.states.
-import { cardSize, columnCount, rowsHeight, SECTION } from "./layout";
+import { cardSize, columnCount, gridMaxWidth, rowsHeight, SECTION } from "./layout";
 import { defaultIcon, isActive } from "./icons";
-import { canAct, defaultAction, domainOf, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
+import { canAct, defaultAction, domainOf, Entity, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
 import { t } from "./i18n.ts";
 import { buckets, Point, segments } from "./chart";
 
@@ -476,16 +476,57 @@ function pictureElements(c: any, hass: Hass): Painted {
 
 // --- cameras: our own card for custom:advanced-camera-card (and its old name, custom:frigate-card) ---
 
-// One live MJPEG on the whole screen at most (~200 MB free on the TV): the newest camera wins.
-let liveImg: HTMLImageElement | undefined;
-function stopLive() {
-  if (liveImg) liveImg.removeAttribute("src"); // aborts the MJPEG request
-  liveImg = undefined;
+/** A smooth live video path (the TV app gives one: go2rtc MSE through Frigate's proxy, tv/src/video.ts). */
+export interface LiveVideo {
+  /** Starts playing `entity` inside `box`, or returns null when this camera has no such path (the card uses MJPEG).
+   * `playing` comes with the first frame; `failed` comes once if it stops by itself. Returns the stop function. */
+  play(entity: Entity, stream: string | undefined, box: HTMLElement, playing: () => void, failed: (why: string) => void): (() => void) | null;
+}
+let smooth: LiveVideo | undefined;
+export function setLiveVideo(v: LiveVideo | undefined) {
+  smooth = v;
 }
 
-/** A camera at a time, with its name chips below; OK on a chip switches. Live (MJPEG) within max_live_video. */
+interface CamCard {
+  el: HTMLElement;
+  /** Another card took the live slot: back to snapshots. Leaves the live list. */
+  evict(): void;
+  /** Off screen, hidden or app in the background: stop playing, but go live again when it comes back. */
+  pause(): void;
+  resume(): void;
+  seen(visible: boolean): void;
+}
+// Cards holding a live slot, oldest first: at most `max_live_video` (profile; ~200 MB free on the TV).
+// A card keeps its slot while paused (off screen, app hidden) and plays again when it comes back.
+const live: CamCard[] = [];
+// Every camera card painted: a redraw drops the old DOM without telling anyone, so a sweep stops what left the page.
+const cams: CamCard[] = [];
+let sweeper = 0;
+function sweep() {
+  for (const c of cams.slice()) {
+    if (document.body.contains(c.el)) continue;
+    c.pause();
+    if (live.indexOf(c) >= 0) live.splice(live.indexOf(c), 1);
+    cams.splice(cams.indexOf(c), 1);
+    if (observer) observer.unobserve(c.el);
+  }
+  if (!cams.length) sweeper = (clearInterval(sweeper), 0);
+}
+const observer: IntersectionObserver | undefined =
+  typeof IntersectionObserver !== "undefined"
+    ? new IntersectionObserver((entries) => {
+        for (const e of entries) for (const c of cams) if (c.el === e.target) c.seen(e.isIntersecting);
+      })
+    : undefined;
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    for (const c of cams.slice()) document.hidden ? c.pause() : c.resume();
+  });
+
+/** A camera at a time, with its name chips below; OK on a chip switches. Live within max_live_video:
+ * smooth video when the TV has a path for that camera, else MJPEG; the others show a snapshot every 10 s. */
 function cameraCard(c: any, hass: Hass): Painted {
-  const cams = (c.cameras || []).filter((k: any) => k.camera_entity);
+  const list = (c.cameras || []).filter((k: any) => k.camera_entity);
   const el = h("div", "zb-card zb-cam");
   const view = h("div", "zb-cam-view");
   const img = document.createElement("img");
@@ -494,32 +535,98 @@ function cameraCard(c: any, hass: Hass): Painted {
   view.appendChild(title);
   el.appendChild(view);
   const chips = h("div", "zb-chips");
-  if (cams.length > 1) el.appendChild(chips);
+  if (list.length > 1) el.appendChild(chips);
   let cur = 0;
   let started = false;
   let snapAt = 0;
-  const token = () => hass.states[cams[cur].camera_entity]?.attributes.access_token;
+  let visible = true;
+  let mjpeg = false;
+  let stopVideo: (() => void) | null = null;
+  let smoothFails = 0;
+  const id = () => list[cur].camera_entity;
+  const token = () => hass.states[id()]?.attributes.access_token;
+
+  function halt() {
+    if (stopVideo) stopVideo();
+    stopVideo = null;
+    if (mjpeg) img.removeAttribute("src"); // aborts the MJPEG request
+    mjpeg = false;
+    img.style.visibility = "";
+  }
+  const holds = () => live.indexOf(me) >= 0;
+  function snapshot() {
+    if (!token()) return;
+    snapAt = Date.now();
+    img.src = hass.url("/api/camera_proxy/" + id() + "?token=" + token() + "&t=" + snapAt);
+  }
+  function stream() {
+    mjpeg = true;
+    img.style.visibility = "";
+    img.src = hass.url("/api/camera_proxy_stream/" + id() + "?token=" + token());
+  }
+  /** Takes a live slot (the oldest holder goes back to snapshots) and plays if on screen. */
+  function claim() {
+    if (hass.maxLive <= 0) return;
+    if (!holds()) {
+      while (live.length >= hass.maxLive) live[0].evict();
+      live.push(me);
+    }
+    play();
+  }
+  function play() {
+    halt();
+    if (!visible || document.hidden || !holds() || !token()) return;
+    const e = hass.states[id()];
+    const failed = (why: string) => {
+      console.log("camera video failed, MJPEG instead:", id(), why);
+      stopVideo = null;
+      smoothFails++;
+      if (holds()) stream();
+    };
+    // The last snapshot stays under the video until its first frame.
+    stopVideo = smooth && smoothFails < 3 ? smooth.play(e, list[cur].go2rtc?.stream, view, () => (smoothFails = 0, (img.style.visibility = "hidden")), failed) : null;
+    if (!stopVideo) stream();
+  }
   function start(take: boolean) {
-    const id = cams[cur].camera_entity;
     if (!token()) return; // state not here yet: update() tries again
     started = true;
-    title.textContent = cams[cur].title || entityName(hass, id);
-    const live = hass.maxLive > 0 && (take || !liveImg || !document.body.contains(liveImg));
-    if (live) {
-      if (liveImg !== img) stopLive();
-      liveImg = img;
-      img.src = hass.url("/api/camera_proxy_stream/" + id + "?token=" + token());
-    } else {
-      if (liveImg === img) stopLive();
-      snapAt = Date.now();
-      img.src = hass.url("/api/camera_proxy/" + id + "?token=" + token() + "&t=" + snapAt);
+    sweep(); // the cards of the previous drawing leave the live list first
+    title.textContent = list[cur].title || entityName(hass, id());
+    if (!take && !holds() && live.length >= hass.maxLive) {
+      halt();
+      return snapshot();
     }
+    if (!stopVideo) snapshot(); // poster for a new camera
+    claim();
   }
-  // The stream drops (HA restart, Frigate): try again with a fresh token while this card is still the live one.
-  img.addEventListener("error", () => setTimeout(() => liveImg === img && document.body.contains(img) && start(true), 3000));
-  cams.forEach((k: any, i: number) => {
+  const me: CamCard = {
+    el,
+    evict() {
+      live.splice(live.indexOf(me), 1);
+      halt();
+      snapshot();
+    },
+    pause: halt,
+    resume() {
+      if (holds() && !stopVideo && !mjpeg) play();
+    },
+    seen(v) {
+      if (v === visible) return;
+      visible = v;
+      if (!v) return halt();
+      if (holds()) me.resume();
+      else if (started && Date.now() - snapAt > 10000) snapshot();
+    },
+  };
+  cams.push(me);
+  if (observer) observer.observe(el);
+  if (!sweeper) sweeper = setInterval(sweep, 2000) as any;
+
+  // The MJPEG drops (HA restart, Frigate): try again with a fresh token while this card is still live.
+  img.addEventListener("error", () => mjpeg && setTimeout(() => mjpeg && holds() && document.body.contains(img) && play(), 3000));
+  list.forEach((k: any, i: number) => {
     const chip = h("div", "zb-chip", k.title || entityName(hass, k.camera_entity));
-    focusable(chip, () => ((cur = i), start(true), paintChips()));
+    focusable(chip, () => ((cur = i), (smoothFails = 0), halt(), start(true), paintChips()));
     chips.appendChild(chip);
   });
   const paintChips = () => Array.prototype.forEach.call(chips.children, (ch: HTMLElement, i: number) => ch.classList.toggle("zb-chip-on", i === cur));
@@ -527,9 +634,10 @@ function cameraCard(c: any, hass: Hass): Painted {
   return {
     el,
     update() {
-      if (!cams.length) return;
-      if (!started) start(false);
-      else if (liveImg !== img && Date.now() - snapAt > 10000) start(false); // not live: snapshot every 10 s
+      if (!list.length) return;
+      // The first start waits for the drawing to be on the page (renderView paints before it is attached).
+      if (!started) setTimeout(() => started || start(false));
+      else if (!holds() && visible && Date.now() - snapAt > 10000) snapshot(); // not live: snapshot every 10 s
     },
   };
 }
@@ -569,11 +677,12 @@ export function viewEntities(view: any): string[] {
 }
 
 /** Paints the view into a box `width` px wide (the TV screen inside the safe area, in CSS px). */
-export function renderView(view: any, hass: Hass, width: number): Painted {
+/** `fillWidth`: the TV profile's `fill_width` (on by default), see `gridMaxWidth`. */
+export function renderView(view: any, hass: Hass, width: number, fillWidth = true): Painted {
   const cols = columnCount(width, view.max_columns || 4);
   const root = h("div", "zb-sections");
   root.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  root.style.maxWidth = cols * SECTION.maxWidth + (cols - 1) * SECTION.columnGap + "px";
+  root.style.maxWidth = gridMaxWidth(width, cols, fillWidth) + "px";
   root.style.gridGap = `${SECTION.rowGap}px ${SECTION.columnGap}px`;
   const painted: Painted[] = [];
   for (const s of view.sections || []) {
@@ -682,7 +791,7 @@ export const CSS = `
 .zb-pe-el[data-focus]:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: rgba(0,0,0,.5); }
 .zb-pe-caption { display: none; position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.8); color: #fff; font-size: 14px; padding: 4px 10px; border-radius: 8px; }
 .zb-cam-view { position: relative; padding-top: 56.25%; background: #000; }
-.zb-cam-view img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.zb-cam-view img, .zb-cam-video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
 .zb-cam-title { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; padding: 2px 8px; border-radius: 6px; }
 .zb-unsupported { display: flex; align-items: center; justify-content: center; padding: 12px; color: #9b9b9b; border: 1px dashed #555; min-height: 56px; text-align: center; }
 `;

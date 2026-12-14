@@ -1,6 +1,9 @@
 // TV side of the link (docs/link-protocol.md): find HA, ask for a code, wait for the token.
 import { tvProfile } from "./tv";
 
+/** Link protocol version this app speaks (docs/link-protocol.md). */
+export const PROTOCOL = 1;
+
 /** POST with a text/plain body, so the request needs no CORS preflight. Resolves with [status, json]. */
 function post(url: string, body: unknown, timeout = 8000): Promise<[number, any]> {
   return new Promise((ok, fail) => {
@@ -50,6 +53,12 @@ export async function scan(tvIp: string, onProgress: (done: number, total: numbe
   return found.length > 1 ? found.filter((u) => u.indexOf("homeassistant.local") < 0) : found;
 }
 
+/** HA got a new address (e.g. a new DHCP lease): find a HA on the network that accepts our token. "" if none. */
+export async function relocate(tvIp: string, current: string, accepts: (url: string) => Promise<boolean>): Promise<string> {
+  for (const u of await scan(tvIp, () => {})) if (u !== current && (await accepts(u))) return u;
+  return "";
+}
+
 /** What the user typed → http://host:8123 */
 export function normalizeUrl(text: string): string {
   let u = text.trim().replace(/\/+$/, "");
@@ -68,8 +77,9 @@ export interface Pairing {
 
 export async function startPairing(haUrl: string, deviceId: string): Promise<Pairing> {
   const profile = await tvProfile();
-  const [status, r] = await post(haUrl + "/api/zenboard/pair", { device_id: deviceId, name: "TV " + (profile.model || "Samsung"), profile });
-  if (status !== 200 || !r || !r.code) throw new Error((r && r.message) || "o HA respondeu " + status);
+  const [status, r] = await post(haUrl + "/api/zenboard/pair", { protocol: PROTOCOL, device_id: deviceId, name: "TV " + (profile.model || "Samsung"), profile });
+  if (r && r.protocol != null && r.protocol !== PROTOCOL) throw Object.assign(new Error("protocol"), { protocol: r.protocol });
+  if (status !== 200 || !r || !r.code) throw new Error((r && r.message) || "HA answered " + status);
   let stop = false;
   const token = new Promise<{ tv_id: string; access_token: string }>((ok, fail) => {
     const poll = () => {

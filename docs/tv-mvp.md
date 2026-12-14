@@ -35,7 +35,7 @@ when the type is recognized, the TV swaps it for our own drawing. The list goes 
 | `thermostat` | Name, mode, big temperature (current, with `show_current_as_primary`, or target) and − and + buttons, which call `climate.set_temperature` with the entity's step. With the `climate-hvac-modes` feature, a row of modes (OK switches the mode). Fan, swing and `custom:` features do not show. The low/high range is not adjustable |
 | `history-graph` | Numeric entities become lines in a single chart (with legend and min/max); the others become state bands over time, as in HA |
 | `picture-elements` | The image (`dark_mode_image`, because the TV is dark) with `state-icon`, `state-label` and `icon` placed by `style` (`left`, `top`, `transform`, `color`…). OK toggles the icons that have an action; the focused item shows name and state in a footer. Other element types (`service-button`, `image`, `conditional`) are skipped |
-| `custom:advanced-camera-card` (and the old name `custom:frigate-card`) | One camera at a time, with the camera names as buttons below; OK switches. Video is HA's MJPEG (`/api/camera_proxy_stream/<camera>?token=<access_token>`). At most `max_live_video` live cameras on screen (profile; 1 today): the last chosen camera stays live, the others show a snapshot every 10 s. If the video drops: retries in 3 s with a fresh token. Nothing else from the card's configuration (`live`, `view`, menus, Frigate recordings) is used |
+| `custom:advanced-camera-card` (and the old name `custom:frigate-card`) | One camera at a time, with the camera names as buttons below; OK switches. Video is go2rtc's MSE stream through the Frigate integration's proxy for Frigate cameras, else HA's MJPEG (`/api/camera_proxy_stream/<camera>?token=<access_token>`); see `docs/camera-video.md`. At most `max_live_video` live cameras on screen (profile; 1 today): the last chosen camera stays live, the others show a snapshot every 10 s. Off-screen cameras stop playing. If the MJPEG drops: retries in 3 s with a fresh token. Nothing else from the card's configuration (`live`, `view`, menus, Frigate recordings) is used |
 | `custom:mini-graph-card` | Icon, name, live value and the chart (line, or bars with `show.graph: bar`) of the **first** entity, in `hours_to_show × points_per_hour` points (time-weighted average) |
 
 Test on the TV with the real dashboard: no "Card not supported"; camera Wall 1 live (1280 px), switching to the
@@ -74,6 +74,14 @@ Install (from the repo root; stop Tizen Studio's `sdb` first, because the TV's `
 uv run --python 3.12 --with cryptography python spikes/tv/samstream_path.py sign-install <tv-ip> tv/app
 ```
 
+### Installing without typing the passwords each time (serve mode)
+
+`python spikes/tv/samstream_path.py serve [dir]` asks the two certificate passwords once and keeps them in memory only.
+While it runs, anything that can write to `<dir>/requests/` (default: next to the script) installs by dropping
+`<name>.json` with `{"app": "<built app folder>", "ip": "<optional>"}`; the outcome is in `<dir>/results/<name>.txt`.
+It only installs folders under `C:\Projetos_Code\ha-tizen` whose `config.xml` is `ZenBoardTV.ZenBoard`, and only on the two
+known TV IPs. One request at a time. Development aid: the installer add-on replaces it for users.
+
 ### Development without reinstalling (`tv/dev.mjs`)
 
 1. Install the development build once (`node build.mjs --dev`). Its `index.html` runs the code stored in `localStorage` (`zb_dev`), or the installed `main.js`.
@@ -93,18 +101,23 @@ Lessons from the test:
 - `tsc` with the `es2017` lib caught an icon that does not exist in `@mdi/js`. It only checks the ES lib: newer DOM APIs are not caught.
 - `tizen.systeminfo` (BUILD, WIFI_NETWORK, memory) works without extra privileges. The user agent has no `Chrome/`: the version comes from a Tizen → Chromium table.
 
+## Wave 4: robust TV (session T)
+
+- **Token storage.** On the TV the token goes to Tizen's Key Manager (`tizen.keymanager`, `tv/src/token.ts`): the platform stores it encrypted and only this app's package can read it back; no privilege needed (measured on the Q80R). Trade-off: no Key Manager password, because one embedded in the `.wgt` would add nothing; so it protects against copying the app's data, not against someone with a developer-mode shell on the TV. A token left in `localStorage` by the MVP moves over by itself. If the Key Manager fails, the token stays in `localStorage` rather than losing the link. Off a TV (PC browser) it is `localStorage`.
+- **Reconnection.** HA restarting or a short drop: a "Reconnecting" banner over the dashboard. After 30 s, or with no network at all: a full screen saying which (no network, or HA not answering at the address) with an "Another address" button. After 60 s the TV scans its network for a HA that accepts its token and moves to the new address by itself. A 30 s ping (and one when the TV wakes from standby or the network returns) drops a dead socket so the library reconnects. A revoked token (or this TV removed in HA) goes back to the code screen with a note.
+- **Protocol version.** `protocol: 1` is sent when pairing; a different version from `/pair` or `zenboard/profile` shows "Update needed" and says which side is older.
+- **Profile subscription** (`zenboard/profile/subscribe`): the TV redraws when its profile changes in the tab; the open subscription is also what the tab shows as "connected". Older integrations answer `unknown_command` and the TV ignores it.
+- **App icon** (house with a TV, 512×423; the Q80R shows nothing for other sizes).
+
 ## Left for later
 
 - The `grid` card's `square` is ignored. A camera icon on the floor plan does not open the camera (in HA it opens the details).
-- An off-screen camera keeps playing (the MJPEG only stops when another camera takes over or the dashboard is redrawn).
 - Special `entities` rows (`conditional`, buttons, dividers), card `visibility` (today the card disappears), view badges,
   tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
 - `navigate`/`url`/`more-info` do nothing beyond the default: no details screen on the TV.
 - **Zoom or border changed in the tab** only arrive when some dashboard is saved or the TV reconnects: the integration does not announce profile changes.
   Proposal for the integration: a `zenboard_profile_updated` event (or a `zenboard/subscribe_profile` WS).
 - The TV does not learn the name the user gave when linking: it sends `"TV <model>"`, and the tab asks for the name.
-- Token in `localStorage` as plain text (v1: store it safely). Unlinking already works: HA refuses the token, and the TV asks for a code again.
-- App icon on the TV (today Tizen's default).
 - `homeassistant.local` (mDNS) was not tested: the scan found it by IP.
 - The scan only covers the TV's `/24` network.
 - Visual test done by the user looking at the TV; screenshots through DevTools still do not work.

@@ -1,4 +1,10 @@
-"""HA-level smoke test: config flow, setup, pairing endpoint and WS. Needs pytest-homeassistant-custom-component."""
+"""HA-level tests: config flow, pairing endpoints, WS commands, live profile and removal.
+
+Needs pytest-homeassistant-custom-component.
+"""
+
+import asyncio
+from unittest.mock import patch
 
 import pytest
 
@@ -8,11 +14,41 @@ from homeassistant import config_entries  # noqa: E402
 from homeassistant.setup import async_setup_component  # noqa: E402
 
 
-async def test_setup_pair_and_ws(hass, hass_client_no_auth, hass_ws_client):
+async def _setup(hass):
     assert await async_setup_component(hass, "http", {})
     result = await hass.config_entries.flow.async_init("zenboard", context={"source": config_entries.SOURCE_USER})
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
+    return hass.config_entries.async_entries("zenboard")[0]
+
+
+async def _link(client, ws):
+    """Pairs a fake TV like the app does and types its code as the admin. Returns (tv_id, token)."""
+    resp = await client.post("/api/zenboard/pair", json={"device_id": "dev1", "name": "Test TV", "protocol": 1})
+    assert resp.status == 200
+    pair = await resp.json()
+    assert pair["protocol"] == 1
+    await ws.send_json({"id": 1, "type": "zenboard/link", "code": pair["code"]})
+    assert (await ws.receive_json())["success"]
+    resp = await client.post("/api/zenboard/pair/status", json={"pair_id": pair["pair_id"], "secret": pair["secret"]})
+    status = await resp.json()
+    assert status["status"] == "linked"
+    return status["tv_id"], status["access_token"]
+
+
+async def _events(ws, msg_id, count):
+    """Next `count` events of subscription `msg_id` (other messages are skipped)."""
+    out = []
+    while len(out) < count:
+        async with asyncio.timeout(5):
+            msg = await ws.receive_json()
+        if msg["id"] == msg_id and msg["type"] == "event":
+            out.append(msg["event"])
+    return out
+
+
+async def test_setup_pair_and_ws(hass, hass_client_no_auth, hass_ws_client):
+    entry = await _setup(hass)
     assert hass.data["zenboard"]
 
     client = await hass_client_no_auth()
@@ -26,6 +62,62 @@ async def test_setup_pair_and_ws(hass, hass_client_no_auth, hass_ws_client):
     msg = await ws.receive_json()
     assert msg["success"] and msg["result"] == []
 
-    entry = hass.config_entries.async_entries("zenboard")[0]
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "zenboard" not in hass.data
+
+
+async def test_pairing_lan_only_and_protocol(hass, hass_client_no_auth):
+    await _setup(hass)
+    client = await hass_client_no_auth()
+    resp = await client.post("/api/zenboard/pair", json={"device_id": "dev1", "protocol": 2})
+    assert resp.status == 409
+    assert (await resp.json())["protocol"] == 1
+    with patch("custom_components.zenboard.is_local", return_value=False):
+        for url in ("/api/zenboard/pair", "/api/zenboard/pair/status"):
+            resp = await client.post(url, json={"device_id": "dev1", "pair_id": "x", "secret": "y"})
+            assert resp.status == 403
+
+
+async def test_live_profile_rename_and_connected(hass, hass_client_no_auth, hass_ws_client):
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, token = await _link(await hass_client_no_auth(), admin)
+
+    await admin.send_json({"id": 2, "type": "zenboard/profile/subscribe", "tv": tv_id})
+    (first,) = await _events(admin, 2, 1)
+    assert first["protocol"] == 1 and first["fill_width"] is True and first["connected"] is False
+
+    tv = await hass_ws_client(hass, access_token=token)
+    await tv.send_json({"id": 1, "type": "zenboard/profile/subscribe"})  # the TV app itself, no `tv`
+    assert (await _events(tv, 1, 1))[0]["connected"] is True
+    assert (await _events(admin, 2, 1))[0]["connected"] is True
+    await admin.send_json({"id": 3, "type": "zenboard/tvs"})
+    async with asyncio.timeout(5):
+        while (msg := await admin.receive_json())["id"] != 3:
+            pass
+    assert msg["result"][0]["connected"] is True
+
+    await admin.send_json({"id": 4, "type": "zenboard/update", "tv": tv_id, "name": "Den",
+                           "overrides": {"fill_width": False}})
+    (ev,) = await _events(tv, 1, 1)
+    assert ev["name"] == "Den" and ev["fill_width"] is False
+    user = await hass.auth.async_get_user(hass.data["zenboard"].tvs[tv_id]["user_id"])
+    assert user.name == "Zen Board · Den"
+
+    await tv.close()
+    assert (await _events(admin, 2, 2))[-1]["connected"] is False  # the update event, then the drop
+
+
+async def test_remove_entry_deletes_tv_users_and_tokens(hass, hass_client_no_auth, hass_ws_client, hass_storage):
+    entry = await _setup(hass)
+    tv_id, token = await _link(await hass_client_no_auth(), await hass_ws_client(hass))
+    user_id = hass.data["zenboard"].tvs[tv_id]["user_id"]
+    assert await hass.auth.async_get_user(user_id)
+    assert hass.auth.async_validate_access_token(token)
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.auth.async_get_user(user_id) is None
+    assert hass.auth.async_validate_access_token(token) is None
+    assert not [u for u in await hass.auth.async_get_users() if u.name and u.name.startswith("Zen Board")]
+    assert "zenboard.tvs" not in hass_storage

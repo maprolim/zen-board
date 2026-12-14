@@ -34,26 +34,25 @@ async def ws_session(ha, token):
         await ws.recv()
         await ws.send(json.dumps({"type": "auth", "access_token": token}))
         print("auth:", json.loads(await ws.recv())["type"])
-        await ws.send(json.dumps({"id": 1, "type": "zenboard/profile"}))
-        prof = json.loads(await ws.recv())
-        print("my profile:", json.dumps(prof.get("result") or prof, ensure_ascii=False))
-        dash = (prof.get("result") or {}).get("dashboard")
-        if dash:
-            await ws.send(json.dumps({"id": 2, "type": "lovelace/config", "url_path": dash}))
-            cfg = json.loads(await ws.recv())
-            views = (cfg.get("result") or {}).get("views", [])
-            print(f"dashboard /{dash}:", [(v.get("type"), v.get("zenboard")) for v in views] or cfg)
-        print("connected; unlink it in the tab to see the TV lose access (Ctrl+C quits)")
-        n = 10
+        # Live profile: the first event is the profile now, then one per change. Holding it marks the TV connected.
+        await ws.send(json.dumps({"id": 1, "type": "zenboard/profile/subscribe"}))
+        print("subscribe:", json.loads(await ws.recv()).get("success"))
+        prof = json.loads(await ws.recv())["event"]
+        print("my profile:", json.dumps(prof, ensure_ascii=False))
+        if prof.get("dashboard"):
+            await ws.send(json.dumps({"id": 2, "type": "lovelace/config", "url_path": prof["dashboard"]}))
+            views = (json.loads(await ws.recv()).get("result") or {}).get("views", [])
+            print(f"dashboard /{prof['dashboard']}:", [(v.get("type"), v.get("zenboard")) for v in views])
+        print("connected; change the profile or unlink it in the tab (Ctrl+C quits)")
         try:
-            while True:
-                n += 1
-                await ws.send(json.dumps({"id": n, "type": "ping"}))
-                await ws.recv()
-                await asyncio.sleep(3)
+            async for raw in ws:
+                ev = json.loads(raw).get("event")
+                if ev:
+                    print("profile changed:", {k: ev.get(k) for k in ("name", "zoom", "safe_area", "fill_width", "connected")})
         except websockets.ConnectionClosed as e:
             print("connection closed by HA:", e.code, e.reason or "")
-
+        else:
+            print("connection closed by HA")
 
 def main():
     ap = argparse.ArgumentParser()
@@ -62,7 +61,7 @@ def main():
     ap.add_argument("--device", default="sim-qn55q80r")
     a = ap.parse_args()
     ha = a.ha.rstrip("/")
-    p = post(f"{ha}/api/zenboard/pair", {"device_id": a.device, "name": a.name, "profile": PROFILE})
+    p = post(f"{ha}/api/zenboard/pair", {"device_id": a.device, "name": a.name, "protocol": 1, "profile": PROFILE})
     print(f"\n   CODE ON THE TV:  {p['code'][:3]}-{p['code'][3:]}   (valid for {p['expires_in'] // 60} min)\n")
     while True:
         time.sleep(p["poll_interval"])

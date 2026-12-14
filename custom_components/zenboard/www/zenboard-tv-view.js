@@ -47,6 +47,18 @@ class ZenboardTvView extends HTMLElement {
     this._frame = this.shadowRoot.querySelector(".frame");
     this._screen = this.shadowRoot.querySelector(".screen");
     new ResizeObserver(() => this._layout()).observe(this._frame);
+    // The frame's CSS zoom also shrinks and shifts HA's dropdown menus (a wa-popup in the top layer that still
+    // inherits the zoom): undo it on the popup. shortcut: relies on HA's ha-dropdown/wa-popup; update if HA changes them.
+    this.addEventListener("wa-show", (e) => {
+      const popup = e.composedPath()[0].shadowRoot?.querySelector("wa-popup");
+      if (popup) popup.style.zoom = 1 / (this._scale || 1);
+    }, true);
+  }
+
+  disconnectedCallback() {
+    this._unsub?.then((off) => off()).catch(() => {});
+    this._unsub = undefined;
+    delete this._profileFor; // subscribe again if HA attaches the view again
   }
 
   setConfig(config) {
@@ -55,19 +67,19 @@ class ZenboardTvView extends HTMLElement {
     this._loadProfile();
   }
 
-  async _loadProfile() {
+  // Live profile: the integration sends it again whenever the tab changes it, so the frame follows.
+  _loadProfile() {
     if (!this._hass || ("_profileFor" in this && this._profileFor === this._config?.zenboard?.tv)) return;
     this._profileFor = this._config?.zenboard?.tv;
-    try {
-      const msg = { type: "zenboard/profile" };
-      if (this._profileFor) msg.tv = this._profileFor;
-      this._profile = await this._hass.callWS(msg);
-    } catch (e) {
+    this._unsub?.then((off) => off()).catch(() => {});
+    const msg = { type: "zenboard/profile/subscribe" };
+    if (this._profileFor) msg.tv = this._profileFor;
+    this._unsub = this._hass.connection.subscribeMessage((p) => { this._profile = p; this._layout(); }, msg);
+    this._unsub.catch((e) => {
       this._profile = null;
       this.shadowRoot.querySelector(".info").textContent =
         t('Zen Board: profile of TV "{tv}" unavailable ({error}). Is the TV linked in the Zen Board tab?', { tv: this._profileFor || "?", error: e.message || e.code });
-    }
-    this._layout();
+    });
   }
 
   async _ensureInner() {
@@ -82,7 +94,8 @@ class ZenboardTvView extends HTMLElement {
     // shortcut: styles HA's private shadow DOM; replace if HA renames hui-view-header/footer.
     await this._inner.updateComplete;
     const css = new CSSStyleSheet();
-    css.replaceSync("hui-view-header, hui-view-footer { display: none !important; }");
+    // HA pads the sections by one column gap on each side; the TV does not, so the widths match.
+    css.replaceSync("hui-view-header, hui-view-footer { display: none !important; } .wrapper { padding: 0 !important; }");
     this._inner.shadowRoot.adoptedStyleSheets = [...this._inner.shadowRoot.adoptedStyleSheets, css];
     this._layout();
   }
@@ -96,8 +109,11 @@ class ZenboardTvView extends HTMLElement {
     const safe = zb.safe_area ?? p.safe_area;
     const [w, h] = p.resolution;
     const tvW = w / zoom, tvH = h / zoom;
-    const scale = this._frame.clientWidth / tvW;
+    const scale = this._scale = this._frame.clientWidth / tvW;
     this.style.setProperty("--zb-ratio", `${w} / ${h}`);
+    // Fill width, same rule as core/src/layout.ts columnMaxWidth(): no column cap, the sections share the usable width.
+    if (p.fill_width !== false) this.style.setProperty("--ha-view-sections-column-max-width", `${tvW * (1 - 2 * safe)}px`);
+    else this.style.removeProperty("--ha-view-sections-column-max-width");
     this.style.setProperty("--zb-safe-x", `${safe * 100}%`);
     this.style.setProperty("--zb-safe-y", `${safe * 100}%`);
     // CSS zoom, not transform: hit testing and drag coordinates stay right.
@@ -107,7 +123,8 @@ class ZenboardTvView extends HTMLElement {
       padding: `${safe * tvH}px ${safe * tvW}px`,
     });
     this.shadowRoot.querySelector(".info").textContent =
-      t("{name} — {w}×{h}, zoom {zoom}, safe border {safe}%", { name: p.name, w, h, zoom, safe: Math.round(safe * 100) });
+      t("{name} — {w}×{h}, zoom {zoom}, safe border {safe}%", { name: p.name, w, h, zoom, safe: Math.round(safe * 100) }) +
+      (p.fill_width !== false ? t(", fills the width") : "");
     this._markCards();
   }
 
