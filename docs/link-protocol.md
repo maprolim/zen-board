@@ -128,7 +128,8 @@ change: zoom, border, aspect, fill width, name, dashboard, relinking, and the TV
 new profile (re-lay out the screen; read `lovelace/config` again if `dashboard` changed), and keep the
 subscription open. **Holding it is the "connected" signal**: while the TV's own subscription is open, `connected`
 is `true` in the tab; when the WebSocket closes, HA drops it and the tab shows "not connected". `zenboard/profile`
-(one-shot) still works and returns the same fields.
+(one-shot) still works and returns the same fields. `name` is the name the user gave when linking (or renamed to in
+the tab), not the `"TV <model>"` the TV sent when pairing; the TV uses it as `{{ user }}` in the header.
 
 ### 6. Doorbell (additive, protocol stays 1)
 
