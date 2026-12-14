@@ -273,3 +273,52 @@ async def test_wake_from_the_tab(hass, hass_ws_client):
     await admin.send_json({"id": 2, "type": "zenboard/wake", "player": "media_player.tv"})  # no device: only turn_on
     assert (await admin.receive_json())["success"]
     assert [c.data["entity_id"] for c in turn_on] == ["media_player.tv"]
+
+
+async def _doorbell_tv(hass, hass_client_no_auth, hass_ws_client, minutes=2):
+    """A linked TV whose doorbell dashboard is set up. Returns (zb, tv_id, tv ws, mocked services)."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, token = await _link(await hass_client_no_auth(), admin)
+    tv = await hass_ws_client(hass, access_token=token)
+    door = {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+            "minutes": minutes, "when_off": True, "when_on": True}
+    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "doorbell": door})
+    assert (await admin.receive_json())["success"]
+    return hass.data["zenboard"], tv_id, tv, {s: async_mock_service(hass, "media_player", s) for s in ("turn_on", "play_media")}
+
+
+async def test_no_false_warning_when_the_app_cannot_subscribe(hass, hass_client_no_auth, hass_ws_client, caplog):
+    """After an HA restart the app's subscription can fail for good; its profile read still proves it shows the dashboard."""
+    import custom_components.zenboard as zenboard
+
+    zb, tv_id, tv, _ = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0.05, 10  # the read below lands well inside this window
+    hass.states.async_set("media_player.tv", "on")
+    await zb.ring(tv_id)
+    await tv.send_json({"id": 1, "type": "zenboard/profile"})  # no subscription: `connected` stays false
+    assert (await tv.receive_json())["result"]["doorbell"] == "zenboard-door"
+    await hass.async_block_till_done()
+    assert not zb.connected(tv_id) and "did not connect" not in caplog.text
+
+    zb.dismiss(tv_id)  # nobody reads the doorbell profile this time: the warning is right
+    await zb.ring(tv_id)
+    await hass.async_block_till_done()
+    assert "did not connect" in caplog.text
+
+
+async def test_second_ring_restarts_the_timer(hass, hass_client_no_auth, hass_ws_client):
+    import custom_components.zenboard as zenboard
+
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
+    zb, tv_id, tv, _ = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    hass.states.async_set("media_player.tv", "off")
+    await zb.ring(tv_id)
+    first = zb.timers[tv_id]
+    hass.states.async_set("media_player.tv", "on")  # it woke up: the second ring must still keep case A
+    with patch.object(zb, "_timer", wraps=zb._timer) as timer:
+        await zb.ring(tv_id)
+    assert timer.call_args.args[:2] == (tv_id, 120) and zb.timers[tv_id] is not first
+    assert zb.show[tv_id]["auto_off"] is True

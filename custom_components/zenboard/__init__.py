@@ -57,6 +57,7 @@ class ZenBoard:
         self.pairing = Pairing()
         self.online: dict[str, int] = {}  # tv_id -> profile subscriptions held by the TV itself
         self.show: dict[str, dict] = {}  # tv_id -> {"dashboard", "auto_off"}: the doorbell dashboard is on screen
+        self.fetched: set[str] = set()  # tv_id whose app read the profile since the doorbell rang: it is drawing it
         self.timers: dict[str, callable] = {}  # tv_id -> cancel of its auto-off (or grace) timer
         self.unsubs: list = []
 
@@ -167,6 +168,8 @@ class ZenBoard:
             return
         # A TV woken by an earlier ring is "on" by now but is still case A: it turns off at the end.
         auto_off = was["auto_off"] if was else not on
+        if not was:
+            self.fetched.discard(tv_id)
         self.show[tv_id] = {"dashboard": c["dashboard"], "auto_off": auto_off}
         if auto_off:  # a new ring restarts the countdown
             self._timer(tv_id, c["minutes"] * 60, lambda: self.finish(tv_id))
@@ -216,7 +219,8 @@ class ZenBoard:
                     launched = True
                 except Exception as err:  # noqa: BLE001 - the TV may still be booting: try again
                     _LOGGER.debug("Opening Zen Board on %s failed: %s", player, err)
-            if launched and self.connected(tv_id):
+            # The app may fail to subscribe while HA is still starting (and never retry): reading the doorbell profile proves it shows.
+            if launched and (self.connected(tv_id) or tv_id in self.fetched):
                 return
             await asyncio.sleep(LAUNCH_EVERY)
         _LOGGER.warning("The Zen Board app of TV %s did not connect after the doorbell rang", tv_id)
@@ -510,6 +514,8 @@ def _tv_id(zb, connection, msg) -> str | None:
 def ws_profile(hass, connection, msg):
     """Effective profile of a TV. Without `tv`, the TV whose user is asking."""
     if (zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg)):
+        if zb.tvs[tv_id]["user_id"] == connection.user.id and tv_id in zb.show:
+            zb.fetched.add(tv_id)
         connection.send_result(msg["id"], zb.profile(tv_id))
 
 
