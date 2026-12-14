@@ -4,8 +4,11 @@ Home Assistant dashboards on Samsung Tizen TVs whose built-in browser cannot run
 You design the TV's dashboard in Home Assistant, from your computer, with Home Assistant's own editor; the TV
 shows it live and you use it with the remote.
 
-<!-- Screenshots: the dashboard on the TV, the Zen Board tab, the editor with the TV frame. -->
-> Screenshots coming soon.
+![A Home Assistant dashboard on a Samsung Q80R](docs/img/tv-dashboard.webp)
+
+| Link a TV from Home Assistant | Design its dashboard with the TV frame |
+|---|---|
+| ![The Zen Board tab in Home Assistant](docs/img/link-tab.png) | ![The editor with the TV frame](docs/img/editor.png) |
 
 ## Supported TVs
 
