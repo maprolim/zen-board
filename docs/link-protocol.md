@@ -164,6 +164,17 @@ The token travels over HTTP on the LAN, like all of HA without TLS. Whoever uses
 with a `custom:zenboard-tv-view` view and a title. If one with that name already exists, the tab asks whether to use
 it untouched. When unlinking, the tab asks whether to delete the dashboard too.
 
+- **Lost TV view type.** The TV view must keep `type: custom:zenboard-tv-view`: without it the editor shows no TV
+  frame, no safe border and no warnings (the TV still draws the first sections view). It gets lost when the view's
+  YAML is replaced, or when its type is changed in HA's view settings dialog, which lists no custom types: leave that
+  field alone. The tab flags a sections view that carries `zenboard.tv` but another type (or, with no TV view left,
+  the first sections view) and offers **Restore TV frame**, which sets the type back and keeps every section, card,
+  badge and header.
+- **Copy from a dashboard…** picks one of HA's dashboards (Overview included) and one of its views, and replaces the
+  TV view's sections, badges, header and `max_columns` with that view's, keeping the type, `path` and `zenboard` key.
+  Only sections views can be copied (masonry, panel and sidebar views do not map to the TV grid), and dashboards
+  generated automatically (strategy) have no stored cards. The tab asks before replacing, then lists the warnings.
+
 ## Tested on the production HA (2026-12-13, HA 2026.12.2)
 
 With the simulator (`python integration/tools/tv_sim.py http://<ha>:8123`) and the tab in the browser, as admin:
