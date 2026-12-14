@@ -177,6 +177,7 @@ class ZenBoard:
 
     async def finish(self, tv_id: str) -> None:
         """End of case A: back to the normal dashboard and the TV off."""
+        self._timer(tv_id)
         show = self.show.pop(tv_id, None)
         self.changed(tv_id)
         c = (self.tvs.get(tv_id) or {}).get("doorbell") or {}
