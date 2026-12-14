@@ -1,5 +1,5 @@
 // UI text: English in the code, translated by lookup. Keys are the English strings; `{name}` marks a value.
-import PT_BR from "./i18n/pt-BR.js";
+import PT_BR from "./i18n/pt-BR.js?v=0.3.0";
 
 let dict = {};
 

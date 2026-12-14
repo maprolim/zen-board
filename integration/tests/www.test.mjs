@@ -60,3 +60,13 @@ assert.deepEqual(bad.map((w) => w.where), ["badge 1", "header", "footer", "backg
 assert.match(describe(bad[0]), /^view badge 1: the TV does not draw the "weather-forecast" badge$/);
 assert.equal(describe({ section: 0, card: 1, reason: "r" }), "section 1, card 2: r");
 assert.equal(checkView(prodView, { cards: [], max_live_video: 1 }).length, 4); // old app: 3 badges + header
+
+// Every module the browser loads from www/ is versioned with the integration, so an update never meets a cached copy
+// (HA serves them without Cache-Control and Chrome reuses them heuristically).
+const version = JSON.parse(readFileSync(new URL("../../custom_components/zenboard/manifest.json", import.meta.url), "utf8")).version;
+const wwwDir = new URL("../../custom_components/zenboard/www/", import.meta.url);
+for (const f of ["zenboard-check.js", "zenboard-i18n.js", "zenboard-panel.js", "zenboard-tv-view.js"]) {
+  for (const [, spec] of readFileSync(new URL(f, wwwDir), "utf8").matchAll(/^import\b[^;]*?from "(\.[^"]+)"/gms)) {
+    assert.ok(spec.endsWith(`?v=${version}`), `${f} imports ${spec} without ?v=${version}`);
+  }
+}

@@ -19,3 +19,11 @@ HACS (custom repository, Integration category) or copy `custom_components/zenboa
 `config/custom_components/` folder and restart. Without Samba/SSH: see the end of `docs/link-protocol.md`.
 
 `tools/tv_sim.py`: a fake TV to test the link without a TV (`pip install websockets`).
+
+## Updating and stale browsers
+
+Bump `VERSION` in `__init__.py` and `manifest.json` on every change under `www/`: the extra JS URL, the panel URL and every
+module import carry `?v=<version>` (a test enforces it), so a browser fetches new files after Home Assistant restarts.
+HA serves `www/` without `Cache-Control`, so a tab opened before the restart keeps the old modules until it reloads.
+If the editor still shows old behaviour: close the dashboard tab and open it again (hard reload: Ctrl+Shift+R), or clear
+the site data for the HA address (Chrome: lock icon → Site settings → Clear data).

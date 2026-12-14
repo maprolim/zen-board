@@ -1,6 +1,6 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
-import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.2.2";
-import { setLanguage, t } from "./zenboard-i18n.js";
+import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
+import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
