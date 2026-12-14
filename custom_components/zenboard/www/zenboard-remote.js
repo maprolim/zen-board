@@ -32,11 +32,15 @@ export function findTv(tvName, entities, states) {
   return { player: player.entity_id, remote: remote?.entity_id || null };
 }
 
-/** [domain, service, data] of a button; power is the same call the doorbell uses to wake the TV (it sends Wake-on-LAN). */
+/** [domain, service, data] of a button, or null. Turning on is not a service: the tab asks the integration to wake the TV
+ *  (see wakeMessage), the same path as the doorbell. */
 export function commandFor(id, tv, on, muted) {
-  if (id === "power") return ["media_player", on ? "turn_off" : "turn_on", { entity_id: tv.player }];
+  if (id === "power") return on ? ["media_player", "turn_off", { entity_id: tv.player }] : null;
   if (id === "vol_up" || id === "vol_down") return ["media_player", `volume_${id.slice(4)}`, { entity_id: tv.player }];
   if (id === "mute") return ["media_player", "volume_mute", { entity_id: tv.player, is_volume_muted: !muted }];
   const key = BUTTONS.find((b) => b.id === id)?.key;
   return key && tv.remote ? ["remote", "send_command", { entity_id: tv.remote, command: key }] : null;
 }
+
+/** The websocket message that wakes the TV (Wake-on-LAN to every MAC of its device, sent by the integration). */
+export const wakeMessage = (tv) => ({ type: "zenboard/wake", player: tv.player });

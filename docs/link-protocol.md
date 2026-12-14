@@ -54,7 +54,7 @@ Body (JSON; the TV should send `Content-Type: text/plain` so the request needs n
   "protocol": 1,
   "profile": {
     "model": "QN55Q80R", "tizen": "5.0", "firmware": "...", "chromium": 63,
-    "resolution": [1920, 1080], "memory_mb": 2560,
+    "resolution": [1920, 1080], "memory_mb": 2560, "link": "wired",
     "zoom": 1.0, "safe_area": 0.05, "max_live_video": 1,
     "cards": ["heading", "tile", "..."], "codecs": ["h264", "hevc"],
     "badges": ["entity"], "header": ["markdown"]
@@ -65,6 +65,9 @@ Body (JSON; the TV should send `Content-Type: text/plain` so the request needs n
 `badges` and `header` (protocol 1, added in 0.2.2) list the view badge types and header card types the TV draws;
 the tab warns about the rest. A profile without them (an older app) draws neither, so the tab warns about a view's
 badges and header until that TV's app is updated. Older integrations drop the two fields and keep working.
+
+`link` is `"wired"` or `"wireless"`: how the TV is on the network (the same words as `networkType` in Samsung's
+`:8001/api/v2/`). The tab shows it as an icon; a TV that never reported it shows "unknown".
 
 Every profile field is optional. HA keeps only the known ones, with limits (text up to 64 characters,
 resolution between 320×240 and 7680×4320, zoom 0.5 to 4, border 0 to 20%, short lists). What is missing comes from
@@ -126,6 +129,14 @@ new profile (re-lay out the screen; read `lovelace/config` again if `dashboard` 
 subscription open. **Holding it is the "connected" signal**: while the TV's own subscription is open, `connected`
 is `true` in the tab; when the WebSocket closes, HA drops it and the tab shows "not connected". `zenboard/profile`
 (one-shot) still works and returns the same fields.
+
+### 6. Doorbell (additive, protocol stays 1)
+
+The profile also carries `"doorbell": "<dashboard path>" | null` and `"auto_off": bool`. While `doorbell` is set the
+app draws that dashboard instead of `dashboard`. The TV sends `zenboard/doorbell/keep` (a key was pressed while
+`auto_off` is true: HA stops the auto-off) and `zenboard/doorbell/dismiss` (Back on the doorbell dashboard).
+`zenboard/update` takes `doorbell` (settings, see [doorbell.md](doorbell.md)) and `zenboard/doorbell/test` (admin) rings
+it. Apps without this ignore the fields and keep showing `dashboard`.
 
 ## The credential
 

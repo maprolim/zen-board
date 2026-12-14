@@ -80,6 +80,12 @@ def test_clean_profile_bounds():
             L.clean_profile(bad)
 
 
+def test_clean_profile_link():
+    assert L.clean_profile({"link": "wired"}) == {"link": "wired"}
+    assert L.clean_profile({"link": "wireless"}) == {"link": "wireless"}
+    assert L.clean_profile({"link": "lte"}) == {}  # unknown values are dropped, the tab shows "unknown"
+
+
 def test_effective_profile_and_overrides():
     prof = {"resolution": [1920, 1080], "zoom": 1.0}
     assert L.effective_profile(prof, {})["safe_area"] == 0.05  # default
@@ -88,6 +94,7 @@ def test_effective_profile_and_overrides():
     assert L.clean_overrides({"aspect": "16:9", "zoom": None}) == {"aspect": "16:9", "zoom": None}
     assert eff["fill_width"] is True  # on by default
     assert L.effective_profile(prof, L.clean_overrides({"fill_width": False}))["fill_width"] is False
+    assert L.effective_profile(prof, L.clean_overrides({"max_live_video": 4}))["max_live_video"] == 4
     for bad in ({"aspect": "16x9"}, {"aspect": "0:9"}, {"zoom": 9}, {"other": 1}, {"fill_width": 0}):
         with pytest.raises(ValueError):
             L.clean_overrides(bad)
@@ -98,3 +105,27 @@ def test_slugs():
     assert L.slugify("Crème Brûlée!") == "creme_brulee"  # lang-ok: accents on purpose
     assert L.slugify("***") == "tv"
     assert L.unique_slug("Den", {"den", "den_2"}) == "den_3"
+
+
+def test_clean_doorbell():
+    c = L.clean_doorbell({"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+                          "minutes": 3, "when_off": True})
+    assert c == {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+                 "minutes": 3, "when_off": True, "when_on": False}
+    assert L.clean_doorbell({}) == L.DOORBELL_DEFAULT
+    for bad in ({"player": "light.x"}, {"entity": "switch.x"}, {"dashboard": "../x"}, {"minutes": 0},
+                {"minutes": True}, {"when_on": "yes"}, []):
+        with pytest.raises(ValueError):
+            L.clean_doorbell(bad)
+
+
+def test_doorbell_rings_on_the_right_changes():
+    assert L.rang("off", "on", "binary_sensor")
+    assert not L.rang("on", "off", "binary_sensor")
+    assert not L.rang("off", "unavailable", "binary_sensor")
+    assert not L.rang("unavailable", "off", "binary_sensor")
+    assert L.rang(None, "on", "input_boolean")
+    # An event entity's state is the time of its last event: every new one rings.
+    assert L.rang("2026-01-01T10:00:00", "2026-01-01T10:00:09", "event")
+    assert not L.rang("unknown", "unknown", "event")
+    assert not L.rang("2026-01-01T10:00:00", "unavailable", "event")

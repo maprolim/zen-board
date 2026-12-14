@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
-import { BUTTONS, commandFor, findTv, isOn } from "../../custom_components/zenboard/www/zenboard-remote.js";
+import { BUTTONS, commandFor, findTv, isOn, wakeMessage } from "../../custom_components/zenboard/www/zenboard-remote.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -87,7 +87,8 @@ assert.equal(findTv("x", undefined, undefined), null);
 assert.deepEqual([isOn("on"), isOn("playing"), isOn("off"), isOn("unavailable"), isOn(undefined)], [true, true, false, false, false]);
 const tv = { player: "media_player.sala", remote: "remote.sala" };
 assert.deepEqual(commandFor("power", tv, true), ["media_player", "turn_off", { entity_id: "media_player.sala" }]);
-assert.deepEqual(commandFor("power", tv, false), ["media_player", "turn_on", { entity_id: "media_player.sala" }]);
+assert.equal(commandFor("power", tv, false), null); // off: the integration wakes it
+assert.deepEqual(wakeMessage(tv), { type: "zenboard/wake", player: "media_player.sala" });
 assert.deepEqual(commandFor("vol_up", tv, true)[1], "volume_up");
 assert.deepEqual(commandFor("vol_down", tv, true)[1], "volume_down");
 assert.deepEqual(commandFor("mute", tv, true, false)[2], { entity_id: "media_player.sala", is_volume_muted: true });
