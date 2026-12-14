@@ -33,7 +33,7 @@ the app stays away for 30 s in case B, the doorbell dashboard is dropped. Settin
 ## Four cameras at once
 
 The 2019 TVs (Tizen 5, Chromium 63) may struggle with four live streams. `max_live_video` (the TV's profile)
-limits live video; cameras beyond it show snapshots. See [camera-video.md](camera-video.md).
+limits live video; cameras beyond it show snapshots. Raise it per TV with the `max_live_video` override (`zenboard/update`). See [camera-video.md](camera-video.md).
 
 Not done: quiet hours or "only when someone is home" (use a template binary sensor as the doorbell entity), pausing
 the film.

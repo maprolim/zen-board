@@ -168,6 +168,8 @@ def clean_overrides(raw: dict) -> dict:
             out[key] = _num(v, 0.5, 4)
         elif key == "safe_area":
             out[key] = _num(v, 0, 0.2)
+        elif key == "max_live_video":
+            out[key] = _num(v, 0, 16, int)
         elif key == "fill_width":
             if not isinstance(v, bool):
                 raise ValueError("fill_width must be true or false")
@@ -216,7 +218,7 @@ def rang(old: str | None, new: str | None, domain: str) -> bool:
 def effective_profile(profile: dict, overrides: dict) -> dict:
     """Defaults < what the TV reported < what the user set."""
     out = {**DEFAULTS, **profile}
-    for key in ("zoom", "safe_area", "fill_width"):
+    for key in ("zoom", "safe_area", "fill_width", "max_live_video"):
         if overrides.get(key) is not None:
             out[key] = overrides[key]
     if overrides.get("aspect"):
