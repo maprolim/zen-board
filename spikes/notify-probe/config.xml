@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://zenboard.local/notify-probe" version="0.1.0" viewmodes="maximized">
+  <tizen:application id="ZenBoardTV.ZenBoard" package="ZenBoardTV" required_version="5.0"/>
+  <tizen:profile name="tv-samsung"/>
+  <name>Notify probe</name>
+  <icon src="icon.png"/>
+  <content src="index.html"/>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/notification"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
+  <tizen:service id="ZenBoardTV.Probe">
+    <tizen:content src="service.js"/>
+    <tizen:name>Probe</tizen:name>
+    <tizen:icon src="icon.png"/>
+    <tizen:description>Notification probe</tizen:description>
+  </tizen:service>
+</widget>

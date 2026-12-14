@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>probe</title>
+<script src="$WEBAPIS/webapis/webapis.js"></script></head>
+<body style="background:#111;color:#fff;font:32px monospace;margin:60px"><pre id="o"></pre><script>
+var o=document.getElementById("o");function p(s){o.textContent+=s+"\n";}
+p("Notify probe");p("UA "+navigator.userAgent.slice(-40));
+p("webapis: "+typeof webapis);
+p("postPlainNotification: "+(typeof webapis!=="undefined"?typeof webapis.postPlainNotification:"-"));
+p("tizen.notification: "+(typeof tizen!=="undefined"?typeof tizen.notification:"-"));
+try{tizen.application.launch("ZenBoardTV.Probe",function(){p("service launch: ok");},function(e){p("service launch ERR "+(e&&e.name)+" "+(e&&e.message));});}catch(e){p("launch throw "+e);}
+setTimeout(function(){try{webapis.postPlainNotification("Probe","foreground banner",8);p("foreground post: called");}catch(e){p("post throw "+e);}},3000);
+setTimeout(function(){var x=new XMLHttpRequest();x.open("GET","http://127.0.0.1:8099/");x.onload=function(){p("svc: "+x.responseText.slice(0,300));};x.onerror=function(){p("svc: no answer on 8099");};x.send();},7000);
+</script></body></html>

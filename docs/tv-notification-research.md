@@ -3,10 +3,15 @@
 Goal: while the author watches Netflix on the Q80R, show the TV's own notification ("Someone is at the door.
 Show camera? Yes / No") without cutting the movie. Yes opens Zen Board on the doorbell camera; No does nothing.
 
-**Result: there is no way to get a native choice dialog on this TV (QN55Q80R, 2019, Tizen 5.0).** Every path is
-either unsupported on 2019 models, not available to a developer-signed app, or interrupts the movie.
-The best realistic UX is an actionable notification on the **phone** (HA Companion app, already set up), whose
-"Show on TV" button launches Zen Board. The TV is untouched until the author says yes.
+**Result (first pass): there is no way to get a native choice dialog on this TV (QN55Q80R, 2019, Tizen 5.0).**
+Every documented path is unsupported on 2019 models or interrupts the movie. The best realistic UX is an
+actionable notification on the **phone** (HA Companion app, already set up), whose "Show on TV" button launches
+Zen Board.
+
+**Deeper pass: a native banner (text only, no custom buttons) over a running app is probably possible.** Three
+community projects (2026) show a banner over other apps with a developer certificate, no partner key
+(section 5). It is **not yet proven on Tizen 5.0**: a probe is ready in `spikes/notify-probe/` and waits for the
+author to upload it in the installer UI (the add-on's guard blocked scripted upload).
 
 Evidence below is marked **tested** (done on the real TV, 2026-12-13), **docs** (read, not tested) or
 **not tried**. No account tokens were used and nothing was installed on the TV or created in HA.
@@ -73,6 +78,32 @@ Evidence below is marked **tested** (done on the real TV, 2026-12-13), **docs** 
 - HDMI-CEC, Bixby, Ambient mode, SmartThings Find, DLNA/AirPlay casting: none draws a native choice dialog; casting a
   picture or video takes over the screen like an app launch. **Not tried.**
 - Browser/TTS: an announcement over TV audio is possible but not a choice dialog.
+
+### 5. Community finding: `webapis.postPlainNotification` from a web service app (docs: not official)
+
+Samsung does not document it; it is a Samsung Product API call (`webapis`, loaded from `$WEBAPIS/webapis/webapis.js`).
+Samsung's FAQ says overlay apps are unsupported on TVs, and `tizen.notification` is an empty stub on TV
+(per the projects below). Projects that work around it (README claims, none verified by me):
+
+| Project | Mechanism | Over another app? | Tested on | Buttons |
+|---|---|---|---|---|
+| [LarsNorgaard/samsung-tv-notify](https://github.com/LarsNorgaard/samsung-tv-notify) | web app + background service on port 8099, `webapis.postPlainNotification`, HA `notify` entity | not stated; banner is the TV's own small pop-up | S95C 2023, Tizen 9 | none (text) |
+| [mclaudiopt/tv-notification-center](https://github.com/mclaudiopt/tv-notification-center) | web service `NotifCtr01.Svc` (Node), same call, privilege `notification`; unsigned `.wgt` you sign yourself | **yes**: "the running app stays" (Q70C, Tizen 9); no banner on a monitor | Q70C 2023 | system "OK / View history" only |
+| [als7294/overscreen#1](https://github.com/als7294/overscreen/pull/1) | native .NET NUI `WindowType.Notification` window, UDP 18110 | yes, over Hulu and YouTube | a 2025 Tizen 9 TV | none (no focus) |
+
+What this means for us: developer author + distributor certificates (what we have) are enough on 2023+ TVs; a web
+service app is the carrier; HA triggers it over HTTP. All evidence is Tizen 9. For Tizen 5.0 the open questions
+are: (a) does the TV accept a web service from a developer-signed package (Tizen docs say TV web services needed
+partner certification in Tizen 3.0), (b) is `postPlainNotification` present in 5.0, (c) does the banner draw over
+Netflix. The banner has **no Yes/No**: the UX would be banner + (phone or remote) to open the camera.
+.NET/NUI overlays need Tizen .NET TV (6.0 and later): not an option on Tizen 5.0.
+
+### Probe status
+
+`spikes/notify-probe/` (config with a `<tizen:service>`, a page that prints what exists and calls the API, and a
+service with an HTTP endpoint `:8099/notify?t=..&m=..`). Not yet run: scripted upload to the installer add-on was
+denied, so the author must upload `notify-probe.wgt` in the installer UI. Then: result on screen, and
+`curl` the banner while Netflix plays. Restore Zen Board afterwards.
 
 ## Recommended UX and architecture
 
