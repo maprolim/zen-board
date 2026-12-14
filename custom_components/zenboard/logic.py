@@ -168,6 +168,8 @@ def clean_overrides(raw: dict) -> dict:
             out[key] = _num(v, 0.5, 4)
         elif key == "safe_area":
             out[key] = _num(v, 0, 0.2)
+        elif key == "max_live_video":
+            out[key] = _num(v, 0, 16, int)
         elif key == "fill_width":
             if not isinstance(v, bool):
                 raise ValueError("fill_width must be true or false")
@@ -181,10 +183,42 @@ def clean_overrides(raw: dict) -> dict:
     return out
 
 
+DOORBELL_DEFAULT = {"player": "", "entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
+
+
+def clean_doorbell(raw) -> dict:
+    """What the user sets in the tab: the TV's player, the doorbell entity and dashboard, the two cases."""
+    if not isinstance(raw, dict):
+        raise ValueError("doorbell is not an object")
+    out = dict(DOORBELL_DEFAULT)
+    for key, domains in (("player", ("media_player",)), ("entity", ("binary_sensor", "event", "input_boolean"))):
+        v = raw.get(key, "")
+        if v and (not isinstance(v, str) or v.split(".")[0] not in domains):
+            raise ValueError(f"{key} must be a {'/'.join(domains)} entity")
+        out[key] = v or ""
+    v = raw.get("dashboard", "")
+    if v and not (isinstance(v, str) and re.fullmatch(r"[a-z0-9_-]{1,64}", v)):
+        raise ValueError("invalid dashboard path")
+    out["dashboard"] = v or ""
+    out["minutes"] = _num(raw.get("minutes", 5), 1, 120, int)
+    for key in ("when_off", "when_on"):
+        if not isinstance(raw.get(key, False), bool):
+            raise ValueError(f"{key} must be true or false")
+        out[key] = raw.get(key, False)
+    return out
+
+
+def rang(old: str | None, new: str | None, domain: str) -> bool:
+    """Did this state change ring the doorbell? An event entity rings on every new event, the rest on turning on."""
+    if new in (None, "unavailable", "unknown") or new == old:
+        return False
+    return True if domain == "event" else new == "on"
+
+
 def effective_profile(profile: dict, overrides: dict) -> dict:
     """Defaults < what the TV reported < what the user set."""
     out = {**DEFAULTS, **profile}
-    for key in ("zoom", "safe_area", "fill_width"):
+    for key in ("zoom", "safe_area", "fill_width", "max_live_video"):
         if overrides.get(key) is not None:
             out[key] = overrides[key]
     if overrides.get("aspect"):

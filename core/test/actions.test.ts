@@ -34,4 +34,7 @@ answer = true;
 runAction(hass, "cover.gate", { action: "toggle", confirmation: { text: "?" } }); // user says yes
 await new Promise((ok) => setTimeout(ok, 0));
 assert.deepEqual(calls, ["lock.unlock", "homeassistant.toggle", "homeassistant.toggle"]);
+hass.navigate = (path: string) => calls.push("go " + path);
+runAction(hass, undefined, { action: "navigate", navigation_path: "/main" });
+assert.equal(calls.pop(), "go /main");
 console.log("actions ok");

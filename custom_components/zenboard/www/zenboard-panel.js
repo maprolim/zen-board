@@ -10,12 +10,16 @@ const AUTO = "This dashboard is generated automatically: it has no stored cards 
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const dashPath = (tv) => `zenboard-${tv.id.replace(/_/g, "-")}`;
+const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
 
-const newDashboard = (tv) => ({
+// The doorbell dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
+const newDashboard = (tv, door) => ({
   views: [{
     title: tv.name, path: "tv", type: TV_VIEW, zenboard: { tv: tv.id },
-    sections: [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
+    sections: door
+      ? [{ type: "grid", column_span: 2, cards: [{ type: "button", name: t("Main dashboard"), icon: "mdi:view-dashboard", grid_options: { columns: 4, rows: 1 },
+          tap_action: { action: "navigate", navigation_path: `/${tv.dashboard || dashPath(tv)}/tv` } }] }]
+      : [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
   }],
 });
 
@@ -35,6 +39,11 @@ class ZenboardPanel extends HTMLElement {
       tvs = await this._ws({ type: "zenboard/tvs" });
     } catch (e) {
       note = t("Could not read the TVs: {error}", { error: e.message });
+    }
+    try {
+      this._dashes = await this._ws({ type: "lovelace/dashboards/list" });
+    } catch {
+      this._dashes = [];
     }
     this._render(tvs, note);
     for (const tv of tvs) this._warnings(tv);
@@ -85,6 +94,11 @@ class ZenboardPanel extends HTMLElement {
         .status { font-size: 13px; font-weight: normal; padding: 2px 8px; border-radius: 10px; vertical-align: middle;
                   background: var(--secondary-background-color); color: var(--secondary-text-color); }
         .status.on { background: var(--success-color, #2e7d32); color: #fff; }
+        .step { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px 12px 10px; margin: 10px 0; }
+        .step h3 { font-size: 14px; margin: 8px 0; }
+        .step p { margin: 6px 0 0; }
+        details { margin: 10px 0; }
+        summary { cursor: pointer; font-size: 13px; }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -108,6 +122,9 @@ class ZenboardPanel extends HTMLElement {
       el.querySelector("form").onsubmit = (ev) => this._saveOverrides(ev, tv);
       el.querySelector(".create")?.addEventListener("click", () => this._createDashboard(tv));
       el.querySelector(".copy")?.addEventListener("click", () => this._copyForm(tv));
+      el.querySelector(".doorbell").onsubmit = (ev) => this._saveDoorbell(ev, tv);
+      el.querySelector(".ring").onclick = () => this._ring(tv);
+      el.querySelector(".create-door")?.addEventListener("click", () => this._createDashboard(tv, true));
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
     }
   }
@@ -118,7 +135,7 @@ class ZenboardPanel extends HTMLElement {
       p.resolution && `${p.resolution[0]}×${p.resolution[1]}`, p.memory_mb && `${p.memory_mb} MB`]
       .filter(Boolean).join(" · ") || t("the TV gave no details");
     return `
-      <div class="card" data-tv="${esc(tv.id)}">
+      <div data-tv="${esc(tv.id)}"><div class="card">
         <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span>
           <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
@@ -149,7 +166,81 @@ class ZenboardPanel extends HTMLElement {
         </div>
         <form class="row copyform" style="margin-top:12px" hidden></form>
         <div class="warn"></div>
+      </div>${this._doorbellForm(tv)}</div>`;
+  }
+
+  _doorbellForm(tv) {
+    const d = tv.doorbell, ids = (...domains) => Object.keys(this._hass.states).filter((id) => domains.includes(id.split(".")[0])).sort();
+    const list = (name, items) => `<datalist id="${name}-${esc(tv.id)}">${items.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>`;
+    const mine = this._dashes.some((x) => x.url_path === d.dashboard);
+    const guess = tv.player_guess, player = d.player || guess;
+    return `
+      <div class="card">
+        <h2>${t("Doorbell")} <span class="muted">· ${esc(tv.name)}</span></h2>
+        <p class="muted">${t("When the doorbell rings, this TV shows a dashboard with your cameras.")}</p>
+        <form class="doorbell">
+          <div class="step">
+            <h3>${t("1. What rings, and what to show")}</h3>
+            <div class="row">
+              <label>${t("Doorbell entity")}<input name="entity" list="bell-${esc(tv.id)}" value="${esc(d.entity)}"
+                placeholder="binary_sensor.doorbell" style="width:16em"></label>${list("bell", ids("binary_sensor", "event", "input_boolean"))}
+              <label>${t("Doorbell dashboard")}<select name="dashboard"><option value="">—</option>${
+                mine || !d.dashboard ? "" : `<option value="${esc(d.dashboard)}" selected>${esc(d.dashboard)}</option>`}${
+                this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === d.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
+              </select></label>
+              ${d.dashboard && mine ? `<a href="/${esc(d.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design doorbell dashboard")}</button></a>`
+                : `<button type="button" class="ghost create-door">${t("Create dashboard {path}", { path: esc(dashPath(tv, true)) })}</button>`}
+            </div>
+          </div>
+          <div class="step">
+            <h3>${t("2. If the TV is off")}</h3>
+            <label class="check"><input type="checkbox" name="when_off" ${d.when_off ? "checked" : ""}>${t("Turn it on and show the dashboard")}</label>
+            <div class="row">
+              <label>${t("Turn it off again after (minutes)")}<input name="minutes" type="number" min="1" max="120" value="${d.minutes}" style="width:6em"></label>
+            </div>
+            <p class="muted">${t("Pressing any key on the remote keeps the TV on. The TV only wakes up on Wi-Fi, with \"Power On with Mobile\" on in its network settings.")}</p>
+          </div>
+          <div class="step">
+            <h3>${t("3. If the TV is on")}</h3>
+            <label class="check"><input type="checkbox" name="when_on" ${d.when_on ? "checked" : ""}>${t("Switch to the dashboard, over whatever is playing")}</label>
+            <p class="muted">${t("The Back key returns to the app that was open.")}</p>
+          </div>
+          <details ${player ? "" : "open"}>
+            <summary>${t("TV media player")}: <b>${esc(player || t("not found"))}</b>${!d.player && guess ? ` (${t("found automatically")})` : ""}</summary>
+            <p class="muted">${t("Zen Board turns the TV on and off through its media player in Home Assistant, so the TV needs a Home Assistant integration (for Samsung: Samsung Smart TV). Leave empty to find it automatically.")}</p>
+            <label>${t("Media player")}<input name="player" list="player-${esc(tv.id)}" value="${esc(d.player)}"
+              placeholder="${esc(guess || "media_player.tv")}" style="width:16em"></label>${list("player", ids("media_player"))}
+          </details>
+          <div class="row" style="margin-top:12px">
+            <button>${t("Save doorbell")}</button>
+            <button type="button" class="ghost ring">${t("Ring now")}</button>
+            <span class="muted">${t("\"Ring now\" uses the saved settings.")}</span>
+          </div>
+        </form>
       </div>`;
+  }
+
+  async _saveDoorbell(ev, tv) {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    try {
+      await this._ws({ type: "zenboard/update", tv: tv.id, doorbell: {
+        entity: f.get("entity").trim(), player: f.get("player").trim(), dashboard: f.get("dashboard"),
+        minutes: Number(f.get("minutes")), when_off: !!f.get("when_off"), when_on: !!f.get("when_on"),
+      } });
+      this._load(t('Doorbell of "{name}" saved.', { name: tv.name }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
+  }
+
+  async _ring(tv) {
+    try {
+      await this._ws({ type: "zenboard/doorbell/test", tv: tv.id });
+      this.querySelector("#note").textContent = t("Doorbell rung on \"{name}\" (with the saved settings).", { name: tv.name });
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
   }
 
   async _link(ev) {
@@ -184,20 +275,21 @@ class ZenboardPanel extends HTMLElement {
     }
   }
 
-  async _createDashboard(tv) {
-    const url_path = dashPath(tv);
+  async _createDashboard(tv, door = false) {
+    const url_path = dashPath(tv, door);
     try {
       const existing = (await this._ws({ type: "lovelace/dashboards/list" })).find((d) => d.url_path === url_path);
       if (existing) {
         if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
-        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}`,
+        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}${door ? " · doorbell" : ""}`,
           icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
-        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
+        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, door) });
       }
-      await this._ws({ type: "zenboard/update", tv: tv.id, dashboard: url_path });
-      this._load(t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
+      await this._ws({ type: "zenboard/update", tv: tv.id, ...(door ? { doorbell: { ...tv.doorbell, dashboard: url_path } } : { dashboard: url_path }) });
+      this._load(door ? t('Dashboard /{path} ready. Click "Design doorbell dashboard".', { path: url_path })
+        : t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
     } catch (e) {
       this.querySelector("#note").textContent = t("Could not create the dashboard: {error}", { error: e.message });
     }

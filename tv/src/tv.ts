@@ -87,3 +87,13 @@ export function exitApp() {
     window.close();
   }
 }
+
+/** Sends the app to the background (back to the previous app); false outside a TV or when Tizen refuses. */
+export function hideApp(): boolean {
+  try {
+    tizen.application.getCurrentApplication().hide();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}

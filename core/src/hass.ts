@@ -14,6 +14,8 @@ export interface Hass {
   icon(name: string): string;
   /** Asks the user before an action with `confirmation` (HA's "Are you sure?"). */
   confirm(text: string): Promise<boolean>;
+  /** A `navigate` tap_action. The TV has one place to go: from the doorbell dashboard back to its own. */
+  navigate?(path: string): void;
   /** Absolute URL of an HA path ("/local/…", "/api/…"). */
   url(path: string): string;
   /** History of these entities over the last `hours` (`history/history_during_period`), oldest point first. */
@@ -119,7 +121,8 @@ export function runAction(hass: Hass, entityId: string | undefined, action: any)
     return;
   }
   const a = action?.action;
-  if (a === "none" || a === "navigate" || a === "url" || a === "assist") return; // shortcut: navigate/url/assist do nothing on the TV yet
+  if (a === "navigate") return hass.navigate?.(action.navigation_path || "");
+  if (a === "none" || a === "url" || a === "assist") return; // shortcut: url/assist do nothing on the TV yet
   if (a === "perform-action" || a === "call-service") {
     const svc: string = action.perform_action || action.service || "";
     const [domain, service] = svc.split(".");

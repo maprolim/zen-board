@@ -127,6 +127,14 @@ subscription open. **Holding it is the "connected" signal**: while the TV's own 
 is `true` in the tab; when the WebSocket closes, HA drops it and the tab shows "not connected". `zenboard/profile`
 (one-shot) still works and returns the same fields.
 
+### 6. Doorbell (additive, protocol stays 1)
+
+The profile also carries `"doorbell": "<dashboard path>" | null` and `"auto_off": bool`. While `doorbell` is set the
+app draws that dashboard instead of `dashboard`. The TV sends `zenboard/doorbell/keep` (a key was pressed while
+`auto_off` is true: HA stops the auto-off) and `zenboard/doorbell/dismiss` (Back on the doorbell dashboard).
+`zenboard/update` takes `doorbell` (settings, see [doorbell.md](doorbell.md)) and `zenboard/doorbell/test` (admin) rings
+it. Apps without this ignore the fields and keep showing `dashboard`.
+
 ## The credential
 
 - **One HA user per TV**, named `Zen Board · <name>`: "Users" group (not admin), **local network only**
