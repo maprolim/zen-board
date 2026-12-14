@@ -7,6 +7,12 @@ const ERRORS = {
   locked: "Too many wrong codes in a row. Wait 1 minute and try again.",
 };
 const AUTO = "This dashboard is generated automatically: it has no stored cards to copy.";
+// mdi ethernet / wifi / help-network paths (24x24). The profile's `link` is what the TV last reported.
+const LINK = {
+  wired: { path: "M7,15H9V18H11V15H13V18H15V15H17V18H19V9H5V18H7V15M4.38,3H19.63C20.21,3 20.7,3.19 21.09,3.58C21.5,3.97 21.69,4.44 21.69,5V18.5C21.69,19.1 21.5,19.6 21.09,20C20.7,20.4 20.21,20.6 19.63,20.6H4.38C3.8,20.6 3.3,20.4 2.9,20C2.5,19.6 2.31,19.1 2.31,18.5V5C2.31,4.44 2.5,3.97 2.9,3.58C3.3,3.19 3.8,3 4.38,3Z", text: "Connected by cable" },
+  wireless: { path: "M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z", text: "Connected by Wi-Fi" },
+  unknown: { path: "M10,19H13V22H10V19M12,2C17.35,2.22 19.68,7.62 16.5,11.67C15.67,12.67 14.33,13.33 13.67,14.17C13,15 13,16 13,17H10C10,15.33 10,13.92 10.67,12.92C11.33,11.92 12.67,11.33 13.5,10.67C15.92,8.43 15.32,5.26 12,5A3,3 0 0,0 9,8H6A6,6 0 0,1 12,2Z", text: "Connection unknown (TV never reported it)" },
+};
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -137,7 +143,8 @@ class ZenboardPanel extends HTMLElement {
     return `
       <div data-tv="${esc(tv.id)}"><div class="card">
         <h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span>
-          <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span></h2>
+          <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span>
+          <ha-svg-icon class="link" path="${LINK[tv.profile.link]?.path || LINK.unknown.path}" title="${esc(t(LINK[tv.profile.link]?.text || LINK.unknown.text))}"></ha-svg-icon></h2>
         <div class="muted">${esc(facts)}. ${esc(t("Linked on {date}.", { date: new Date(tv.linked_at).toLocaleString() }))}</div>
         <div class="muted">${t("On the TV: logical screen {w}×{h}, zoom {zoom}, safe border {safe}%.", { w: e.resolution[0], h: e.resolution[1], zoom: e.zoom, safe: Math.round(e.safe_area * 100) })}</div>
         <form class="row" style="margin:12px 0">

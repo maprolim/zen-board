@@ -53,6 +53,14 @@ export async function tvProfile(): Promise<Record<string, unknown>> {
     const c = CHROMIUM[String(tz).slice(0, 3)];
     if (c) p.chromium = c;
   }
+  // Cable wins when both have an address; the sidebar tab shows it as an icon.
+  for (const [k, link] of [["ETHERNET_NETWORK", "wired"], ["WIFI_NETWORK", "wireless"]]) {
+    const n = await prop(k);
+    if (n && n.ipAddress && n.ipAddress !== "0.0.0.0") {
+      p.link = link;
+      break;
+    }
+  }
   try {
     p.memory_mb = Math.round(tizen.systeminfo.getTotalMemory() / 1048576);
   } catch (e) {}

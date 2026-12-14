@@ -134,6 +134,8 @@ def clean_profile(raw) -> dict:
     for key in ("model", "tizen", "firmware"):
         if key in raw:
             out[key] = str(raw[key])[:64]
+    if raw.get("link") in ("wired", "wireless"):  # same words as Samsung's :8001 `networkType`
+        out["link"] = raw["link"]
     if "chromium" in raw:
         out["chromium"] = _num(raw["chromium"], 1, 999, int)
     if "resolution" in raw:
