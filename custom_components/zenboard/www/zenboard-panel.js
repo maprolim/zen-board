@@ -1,5 +1,5 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
-import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.2.1";
+import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.2.2";
 import { setLanguage, t } from "./zenboard-i18n.js";
 
 const ERRORS = {
@@ -226,8 +226,8 @@ class ZenboardPanel extends HTMLElement {
       const lost = lostViews(cfg);
       const warns = cfg.views.flatMap((v, i) => (v.type === TV_VIEW || lost.includes(i) ? checkView(v, tv.effective) : []));
       box.textContent = [
-        warns.length ? t("⚠ {count} card(s) do not show on the TV:", { count: warns.length }) : "",
-        ...warns.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })),
+        warns.length ? t("⚠ {count} item(s) do not show on the TV:", { count: warns.length }) : "",
+        ...warns.map(describe),
       ].filter(Boolean).join("\n");
       if (lost.length) {
         const b = Object.assign(document.createElement("button"), { type: "button", textContent: t("Restore TV frame") });

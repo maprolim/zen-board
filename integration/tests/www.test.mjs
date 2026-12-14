@@ -1,7 +1,7 @@
 // node integration/tests/www.test.mjs — pure parts of the tab and TV view (custom_components/zenboard/www).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
+import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -47,3 +47,16 @@ console.log("www ok");
 const cv = (types, cards) => checkView({ sections: [{ cards: types.map((type) => ({ type })) }] }, { cards, max_live_video: 1 });
 assert.deepEqual(cv(["glance", "custom:mini-graph-card"], ["glance", "custom:mini-graph-card"]), []);
 assert.equal(cv(["custom:other-card", "gauge"], ["glance"]).length, 2);
+
+// View-level parts: badges, header card and footer. A profile with no badges/header (older app) draws none.
+const now = { cards: [], max_live_video: 1, badges: ["entity"], header: ["markdown"] };
+const prodView = { sections: [], badges: ["group.family", { type: "entity", entity: "person.a" }, { entity: "x.y" }],
+  header: { card: { type: "markdown" }, layout: "center" } };
+assert.deepEqual(checkView(prodView, now), []); // what the TV draws warns nothing
+assert.equal(checkView({ sections: [] }, now).length, 0);
+const bad = checkView({ sections: [], badges: [{ type: "weather-forecast" }, "a.b"], header: { card: { type: "tile" } },
+  footer: { card: { type: "markdown" } }, background: { image: "x" } }, now);
+assert.deepEqual(bad.map((w) => w.where), ["badge 1", "header", "footer", "background"]);
+assert.match(describe(bad[0]), /^view badge 1: the TV does not draw the "weather-forecast" badge$/);
+assert.equal(describe({ section: 0, card: 1, reason: "r" }), "section 1, card 2: r");
+assert.equal(checkView(prodView, { cards: [], max_live_video: 1 }).length, 4); // old app: 3 badges + header

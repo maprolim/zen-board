@@ -71,11 +71,11 @@ def test_pending_limits():
 
 def test_clean_profile_bounds():
     raw = {"model": "QN55Q80R", "chromium": 63, "resolution": [1920, 1080], "evil": "x",
-           "cards": ["tile"], "zoom": 1.25}
+           "cards": ["tile"], "zoom": 1.25, "badges": ["entity"], "header": ["markdown"]}
     assert L.clean_profile(raw) == {"model": "QN55Q80R", "chromium": 63, "resolution": [1920, 1080],
-                                    "cards": ["tile"], "zoom": 1.25}
+                                    "cards": ["tile"], "zoom": 1.25, "badges": ["entity"], "header": ["markdown"]}
     for bad in ({"resolution": [1, 1]}, {"zoom": 100}, {"chromium": True}, {"cards": "tile"},
-                {"resolution": "1920x1080"}, [], {"cards": ["x"] * 65}):
+                {"resolution": "1920x1080"}, [], {"cards": ["x"] * 65}, {"badges": "entity"}):
         with pytest.raises(ValueError):
             L.clean_profile(bad)
 

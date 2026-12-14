@@ -4,6 +4,10 @@ import { defaultIcon, isActive } from "./icons";
 import { canAct, defaultAction, domainOf, Entity, entityName, Hass, runAction, stateLabel, stateText } from "./hass";
 import { t } from "./i18n.ts";
 import { buckets, Point, segments } from "./chart";
+import { badgeAction, badgeText, normalizeBadge, SUPPORTED_BADGES, SUPPORTED_HEADER, visible } from "./badges.ts";
+import { Block, Inline, parseMarkdown } from "./markdown.ts";
+
+export { SUPPORTED_BADGES, SUPPORTED_HEADER };
 
 export const SUPPORTED = [
   "heading", "tile", "entities", "button", "glance", "vertical-stack", "horizontal-stack", "grid",
@@ -672,8 +676,100 @@ export function viewEntities(view: any): string[] {
     for (const k of c.cameras || []) add(k.camera_entity); // camera card
     for (const k of c.cards || []) walk(k); // stacks and grids
   };
+  for (const b of view.badges || []) add(typeof b === "string" ? b : b.entity); // the header's badges
   for (const s of view.sections || []) for (const c of s.cards || []) walk(c);
   return out;
+}
+
+// --- the view's top area: badges and header ---
+
+function badge(raw: any, hass: Hass): Painted {
+  const b = normalizeBadge(raw);
+  const el = h("div", "zb-badge");
+  const icon = iconEl();
+  const pic = document.createElement("img");
+  pic.className = "zb-badge-pic";
+  const info = h("div", "zb-badge-info");
+  const label = h("div", "zb-badge-label");
+  const content = h("div", "zb-badge-content");
+  info.appendChild(label);
+  info.appendChild(content);
+  const action = badgeAction(b);
+  if (action) focusable(el, () => runAction(hass, b.entity, action));
+  return {
+    el,
+    update() {
+      const show = visible(b.visibility, hass);
+      el.style.display = show ? "" : "none";
+      if (el.hasAttribute("data-focus")) el.tabIndex = show ? 0 : -1;
+      if (!show) return;
+      const st = hass.states[b.entity];
+      const text = badgeText(hass, b);
+      const picture = b.show_entity_picture && st && st.attributes.entity_picture;
+      el.textContent = "";
+      if (picture) {
+        const src = haImage(hass, picture);
+        if (pic.getAttribute("src") !== src) pic.setAttribute("src", src);
+        el.appendChild(pic);
+      } else if (b.show_icon !== false) {
+        icon.set(iconFor(hass, b.entity, b.icon));
+        (icon.el as SVGElement).style.color = stateColor(hass, b.entity, b.color);
+        el.appendChild(icon.el);
+      }
+      label.textContent = text.name;
+      content.textContent = text.state;
+      label.style.display = text.name ? "" : "none";
+      if (text.name || text.state) el.appendChild(info);
+      el.classList.toggle("zb-off", !!st && st.state === "unavailable");
+    },
+  };
+}
+
+const MD_TAG = { b: "strong", i: "i", code: "code" };
+
+function mdInline(parent: HTMLElement, items: Inline[]) {
+  for (const i of items) {
+    if (i.t === "br") parent.appendChild(document.createElement("br"));
+    else parent.appendChild(i.t === "text" ? document.createTextNode(i.s) : h(MD_TAG[i.t], "", i.s));
+  }
+}
+
+function mdPaint(parent: HTMLElement, blocks: Block[]) {
+  parent.textContent = "";
+  for (const b of blocks) {
+    if (b.t === "hr") parent.appendChild(document.createElement("hr"));
+    else if ("items" in b) {
+      const list = document.createElement(b.t);
+      for (const it of b.items) mdInline(list.appendChild(document.createElement("li")), it);
+      parent.appendChild(list);
+    } else if (b.t === "h") mdInline(parent.appendChild(document.createElement("h" + b.n)), b.s);
+    else mdInline(parent.appendChild(document.createElement("p")), b.s);
+  }
+}
+
+/** The header card (markdown, its template rendered by HA) and the badges, above the sections. */
+function viewHeader(view: any, hass: Hass): Painted | undefined {
+  const hd = view.header || {};
+  const c = hd.card && SUPPORTED_HEADER.indexOf(hd.card.type) >= 0 ? hd.card : undefined;
+  const badges = (view.badges || []).map((b: any) => badge(b, hass));
+  if (!c && !badges.length) return undefined;
+  const el = h("div", "zb-head" + (hd.layout === "center" ? " zb-center" : "")); // responsive = start: the TV is wide
+  const row = h("div", "zb-badges");
+  for (const b of badges) row.appendChild(b.el);
+  let text: HTMLElement | undefined;
+  if (c) {
+    text = h("div", "zb-md" + (c.text_only ? "" : " zb-card"));
+    if (c.title) el.appendChild(h("div", "zb-card-title", c.title));
+    const content: string = c.content || "";
+    const show = (s: string) => text && mdPaint(text, parseMarkdown(s));
+    if (hass.template && /\{[{%]/.test(content)) {
+      show(""); // blank until HA answers
+      hass.template(content, { config: c, user: hass.user || "" }, show, (m) => text && ((text.textContent = t("Template error: {error}", { error: m })), text.classList.add("zb-md-error")));
+    } else show(content);
+    el.appendChild(text);
+  }
+  if (badges.length) (hd.badges_position === "top" && text ? el.insertBefore(row, text) : el.appendChild(row));
+  return { el, update: () => badges.forEach((b: Painted) => b.update()) };
 }
 
 /** Paints the view into a box `width` px wide (the TV screen inside the safe area, in CSS px). */
@@ -709,7 +805,16 @@ export function renderView(view: any, hass: Hass, width: number, fillWidth = tru
     }
     root.appendChild(sec);
   }
-  const all = { el: root, update: () => painted.forEach((p) => p.update()) };
+  const top = viewHeader(view, hass);
+  let wrap: HTMLElement = root;
+  if (top) {
+    top.el.style.maxWidth = root.style.maxWidth;
+    wrap = h("div", "zb-view");
+    wrap.appendChild(top.el);
+    wrap.appendChild(root);
+    painted.push(top);
+  }
+  const all = { el: wrap, update: () => painted.forEach((p) => p.update()) };
   all.update();
   return all;
 }
@@ -718,6 +823,25 @@ export const CSS = `
 .zb-sections { display: grid; grid-auto-flow: row dense; margin: 0 auto; padding: 8px 16px 16px; box-sizing: border-box; }
 .zb-section { display: grid; grid-auto-flow: row dense; align-content: start; }
 .zb-card { background: #1c1c1c; border-radius: 12px; box-sizing: border-box; color: #e1e1e1; overflow: hidden; }
+.zb-head { margin: 0 auto; padding: 8px 16px 0; box-sizing: border-box; }
+.zb-head.zb-center { text-align: center; }
+.zb-head.zb-center .zb-badges { justify-content: center; }
+.zb-md { color: #e1e1e1; padding: 0 4px; }
+.zb-md.zb-card { padding: 8px 16px; }
+.zb-md h1, .zb-md h2, .zb-md h3 { font-weight: 400; margin: 8px 0; }
+.zb-md h1 { font-size: 32px; } .zb-md h2 { font-size: 24px; } .zb-md h3 { font-size: 20px; }
+.zb-md p, .zb-md ul, .zb-md ol { margin: 8px 0; }
+.zb-md code { background: #2a2a2a; padding: 0 4px; border-radius: 4px; }
+.zb-md-error { color: #9b9b9b; font-size: 13px; }
+.zb-badges { display: flex; flex-wrap: wrap; margin: 0 -4px; padding: 4px 0 8px; }
+.zb-badge { display: flex; align-items: center; height: 36px; margin: 4px; padding: 0 12px 0 8px; border-radius: 18px; box-sizing: border-box; background: #1c1c1c; border: 1px solid #333; color: #e1e1e1; }
+.zb-badge.zb-off { opacity: .5; }
+.zb-badge .zb-icon { width: 20px; height: 20px; }
+.zb-badge-pic { width: 28px; height: 28px; border-radius: 14px; object-fit: cover; margin-left: -4px; }
+.zb-badge-info { margin-left: 6px; min-width: 0; line-height: 1.1; }
+.zb-badge-label { font-size: 10px; color: #9b9b9b; }
+.zb-badge-content { font-size: 12px; font-weight: 500; white-space: nowrap; }
+.zb-badge[data-focus]:focus { outline: none; box-shadow: 0 0 0 3px #fff; }
 .zb-card[data-focus]:focus, .zb-row[data-focus]:focus { outline: none; box-shadow: 0 0 0 4px #fff; }
 .zb-icon { width: 24px; height: 24px; fill: currentColor; flex: none; }
 .zb-name { font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

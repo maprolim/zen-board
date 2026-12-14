@@ -1,6 +1,6 @@
 // custom:zenboard-tv-view — wraps the native sections view inside a TV frame.
 // The native view keeps add/edit/drag/delete; Zen Board only adds the frame and the warnings.
-import { checkView } from "./zenboard-check.js?v=0.2.1";
+import { checkView, describe } from "./zenboard-check.js?v=0.2.2";
 import { setLanguage, t } from "./zenboard-i18n.js";
 
 const FORWARD = ["hass", "lovelace", "narrow", "index", "path", "isStrategy", "cards", "badges", "sections"];
@@ -90,12 +90,12 @@ class ZenboardTvView extends HTMLElement {
     this._inner.setConfig(this._config);
     FORWARD.forEach((k) => k in this._props && (this._inner[k] = this._props[k]));
     this.appendChild(this._inner); // light DOM child, slotted into the frame
-    // The TV draws no view header/footer; in edit mode HA's "add title/badge/footer" blocks would eat TV space.
-    // shortcut: styles HA's private shadow DOM; replace if HA renames hui-view-header/footer.
+    // The TV draws the header and badges (not the footer: the tab warns about it); hide HA's footer block.
+    // shortcut: styles HA's private shadow DOM; replace if HA renames hui-view-footer.
     await this._inner.updateComplete;
     const css = new CSSStyleSheet();
     // HA pads the sections by one column gap on each side; the TV does not, so the widths match.
-    css.replaceSync("hui-view-header, hui-view-footer { display: none !important; } .wrapper { padding: 0 !important; }");
+    css.replaceSync("hui-view-footer { display: none !important; } .wrapper { padding: 0 !important; }");
     this._inner.shadowRoot.adoptedStyleSheets = [...this._inner.shadowRoot.adoptedStyleSheets, css];
     this._layout();
   }
@@ -134,10 +134,10 @@ class ZenboardTvView extends HTMLElement {
     if (!p || !view) return;
     const warnings = checkView(view, p);
     this.shadowRoot.querySelector(".warn").textContent = warnings.length
-      ? t("⚠ {count} card(s) do not show on the TV:", { count: warnings.length }) + " " +
-        warnings.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })).join("; ")
+      ? t("⚠ {count} item(s) do not show on the TV:", { count: warnings.length }) + " " +
+        warnings.map(describe).join("; ")
       : "";
-    const bad = new Set(warnings.map((w) => `${w.section}:${w.card}`));
+    const bad = new Set(warnings.filter((w) => !w.where).map((w) => `${w.section}:${w.card}`));
     (this._props.sections || []).forEach((sec, s) =>
       // shortcut: hui-section._cards is private in HA's frontend; replace if it breaks.
       (sec._cards || []).forEach((hc, c) => {
@@ -145,7 +145,7 @@ class ZenboardTvView extends HTMLElement {
         const hit = bad.has(`${s}:${c}`);
         card.style.outline = hit ? "3px dashed var(--error-color, red)" : "";
         card.style.outlineOffset = hit ? "2px" : "";
-        card.title = hit ? warnings.find((w) => w.section === s && w.card === c).reason : "";
+        card.title = hit ? warnings.find((w) => !w.where && w.section === s && w.card === c).reason : "";
       })
     );
   }

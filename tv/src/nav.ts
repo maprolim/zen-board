@@ -3,7 +3,8 @@ export const KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 10009,
 
 function items(): HTMLElement[] {
   const modal = document.querySelector(".zb-modal"); // an open dialog keeps the focus inside it
-  return Array.prototype.slice.call((modal || document).querySelectorAll("[data-focus]"));
+  const all: HTMLElement[] = Array.prototype.slice.call((modal || document).querySelectorAll("[data-focus]"));
+  return all.filter((el) => el.getClientRects().length > 0); // hidden ones (badges with a visibility condition) have no box
 }
 
 /** Score of `b` seen from `a` going in `dir` (lower is better), or -1 if it is not that way. */

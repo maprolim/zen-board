@@ -71,6 +71,7 @@ const PT_BR: Record<string, string> = {
   "Returning": "Voltando",
   "Entity not found": "Entidade não encontrada",
   "Are you sure?": "Tem certeza?",
+  "Template error: {error}": "Erro no template: {error}",
   "Run": "Executar",
   "Press": "Apertar",
   "Target {value}": "Alvo {value}",
