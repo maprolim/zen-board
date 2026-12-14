@@ -1,11 +1,12 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
-import { checkView } from "./zenboard-check.js";
+import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js";
 import { setLanguage, t } from "./zenboard-i18n.js";
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
   locked: "Too many wrong codes in a row. Wait 1 minute and try again.",
 };
+const AUTO = "This dashboard is generated automatically: it has no stored cards to copy.";
 const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 // TV names come from an unauthenticated request: always escape them.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,7 +14,7 @@ const dashPath = (tv) => `zenboard-${tv.id.replace(/_/g, "-")}`;
 
 const newDashboard = (tv) => ({
   views: [{
-    title: tv.name, path: "tv", type: "custom:zenboard-tv-view", zenboard: { tv: tv.id },
+    title: tv.name, path: "tv", type: TV_VIEW, zenboard: { tv: tv.id },
     sections: [{ type: "grid", cards: [{ type: "heading", heading: tv.name }] }],
   }],
 });
@@ -106,6 +107,7 @@ class ZenboardPanel extends HTMLElement {
       const el = this.querySelector(`[data-tv="${tv.id}"]`);
       el.querySelector("form").onsubmit = (ev) => this._saveOverrides(ev, tv);
       el.querySelector(".create")?.addEventListener("click", () => this._createDashboard(tv));
+      el.querySelector(".copy")?.addEventListener("click", () => this._copyForm(tv));
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
     }
   }
@@ -138,11 +140,14 @@ class ZenboardPanel extends HTMLElement {
         <div class="row">
           ${tv.dashboard
             ? `<a href="/${esc(tv.dashboard)}/tv?edit=1"><button type="button">${t("Design dashboard")}</button></a>
+               <a href="/${esc(tv.dashboard)}/tv"><button type="button" class="ghost">${t("Open dashboard")}</button></a>
+               <button type="button" class="ghost copy">${t("Copy from a dashboard…")}</button>
                <span class="muted">/${esc(tv.dashboard)}</span>`
             : `<button type="button" class="create">${t("Create dashboard {path}", { path: esc(dashPath(tv)) })}</button>`}
           <span style="flex:1"></span>
           <button type="button" class="danger unlink">${t("Unlink")}</button>
         </div>
+        <form class="row copyform" style="margin-top:12px" hidden></form>
         <div class="warn"></div>
       </div>`;
   }
@@ -188,7 +193,7 @@ class ZenboardPanel extends HTMLElement {
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}`,
-          icon: "mdi:television", show_in_sidebar: true, require_admin: false, mode: "storage" });
+          icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
         await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
       }
       await this._ws({ type: "zenboard/update", tv: tv.id, dashboard: url_path });
@@ -218,13 +223,84 @@ class ZenboardPanel extends HTMLElement {
     const box = this.querySelector(`[data-tv="${tv.id}"] .warn`);
     try {
       const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
-      const warns = cfg.views.flatMap((v) => (v.type === "custom:zenboard-tv-view" ? checkView(v, tv.effective) : []));
-      box.textContent = warns.length
-        ? t("⚠ {count} card(s) do not show on the TV:", { count: warns.length }) + "\n" +
-          warns.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })).join("\n")
-        : "";
+      const lost = lostViews(cfg);
+      const warns = cfg.views.flatMap((v, i) => (v.type === TV_VIEW || lost.includes(i) ? checkView(v, tv.effective) : []));
+      box.textContent = [
+        warns.length ? t("⚠ {count} card(s) do not show on the TV:", { count: warns.length }) : "",
+        ...warns.map((w) => t("section {section}, card {card}: {reason}", { section: w.section + 1, card: w.card + 1, reason: w.reason })),
+      ].filter(Boolean).join("\n");
+      if (lost.length) {
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: t("Restore TV frame") });
+        b.onclick = () => this._restore(tv);
+        box.prepend(t("⚠ The TV view lost its Zen Board type: no TV frame or warnings in the editor.") + " ", b, "\n");
+      }
     } catch {
       box.textContent = t("Dashboard has no configuration yet.");
+    }
+  }
+
+  async _restore(tv) {
+    try {
+      const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
+      await this._ws({ type: "lovelace/config/save", url_path: tv.dashboard, config: restoreViews(cfg, tv.id) });
+      this._load(t("TV frame restored on /{path}.", { path: tv.dashboard }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
+  }
+
+  // "Copy from a dashboard…": pick a dashboard and one of its sections views, then replace the TV view's content.
+  async _copyForm(tv) {
+    const form = this.querySelector(`[data-tv="${tv.id}"] .copyform`);
+    try {
+      const dashes = (await this._ws({ type: "lovelace/dashboards/list" })).filter((d) => d.url_path !== tv.dashboard);
+      form.innerHTML = `
+        <label>${t("Dashboard")}<select name="dash"><option value="">${t("Overview")}</option>${dashes.map((d) =>
+          `<option value="${esc(d.url_path)}">${esc(d.title || d.url_path)}</option>`).join("")}</select></label>
+        <label>${t("View")}<select name="view"></select></label>
+        <button>${t("Copy")}</button>
+        <span class="muted why"></span>`;
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+      return;
+    }
+    form.hidden = false;
+    let cfg;
+    const pick = () => {
+      const v = cfg?.views?.[form.view.value];
+      const why = !cfg ? "" : cfg.strategy ? t(AUTO)
+        : v ? cannotCopy(v) && t("Cannot copy this view: {reason}.", { reason: cannotCopy(v) }) : "";
+      form.querySelector(".why").textContent = why;
+      form.querySelector("button").disabled = !v || !!why;
+    };
+    form.dash.onchange = async () => {
+      cfg = undefined;
+      form.view.innerHTML = "";
+      try {
+        cfg = await this._ws({ type: "lovelace/config", url_path: form.dash.value || null });
+      } catch (e) {
+        form.querySelector(".why").textContent = e.code === "config_not_found" ? t(AUTO)
+          : t("Could not read the dashboard: {error}", { error: e.message });
+        form.querySelector("button").disabled = true;
+        return;
+      }
+      form.view.innerHTML = (cfg.views || []).map((v, i) =>
+        `<option value="${i}">${esc(v.title || v.path || t("View {n}", { n: i + 1 }))}</option>`).join("");
+      pick();
+    };
+    form.view.onchange = pick;
+    form.onsubmit = (ev) => { ev.preventDefault(); this._copy(tv, cfg.views[form.view.value]); };
+    form.dash.onchange();
+  }
+
+  async _copy(tv, source) {
+    if (!confirm(t("Replace everything on the TV view of /{path} with this view? Its current sections, badges and header are lost.", { path: tv.dashboard }))) return;
+    try {
+      const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
+      await this._ws({ type: "lovelace/config/save", url_path: tv.dashboard, config: copyIntoTv(cfg, source, tv.id) });
+      this._load(t("View copied to /{path}. The warnings below say what the TV cannot draw.", { path: tv.dashboard }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 }

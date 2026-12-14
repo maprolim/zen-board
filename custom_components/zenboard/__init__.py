@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+import logging
 import time
 from datetime import timedelta
 from ipaddress import ip_address
@@ -31,6 +33,7 @@ VERSION = "0.2.0"
 STATIC = "/zenboard_static"
 VIEW_JS = f"{STATIC}/zenboard-tv-view.js?v={VERSION}"
 TOKEN_DAYS = 3650  # revoked by unlinking (the TV's user is deleted), not by time
+_LOGGER = logging.getLogger(__name__)
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
 
 
@@ -179,6 +182,27 @@ class PairStatusView(HomeAssistantView):
         return _cors(self.json(res))
 
 
+def _dashboards_collection(hass: HomeAssistant):
+    """HA's storage dashboards collection, or None.
+
+    shortcut: HA keeps no public handle to it; found through the bound method behind `lovelace/dashboards/update`.
+    If HA changes that, hiding TV dashboards from the sidebar is skipped (the tab still creates them hidden).
+    """
+    handler = hass.data.get(websocket_api.DOMAIN, {}).get("lovelace/dashboards/update", (None,))[0]
+    return getattr(getattr(inspect.unwrap(handler), "__self__", None), "storage_collection", None) if handler else None
+
+
+async def hide_tv_dashboards(hass: HomeAssistant, zb: ZenBoard) -> None:
+    """TV dashboards are opened from the Zen Board tab, never from HA's sidebar. Idempotent."""
+    if (dashboards := _dashboards_collection(hass)) is None:
+        _LOGGER.debug("Dashboards collection not found: TV dashboards stay as they are in the sidebar")
+        return
+    paths = {tv.get("dashboard") for tv in zb.tvs.values()}
+    for item_id, item in list(dashboards.data.items()):
+        if item.get("url_path") in paths and item.get("show_in_sidebar", True):
+            await dashboards.async_update_item(item_id, {"show_in_sidebar": False})
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     zb = hass.data[DOMAIN] = ZenBoard(hass)
     await zb.load()
@@ -198,6 +222,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sidebar_title="Zen Board", sidebar_icon="mdi:television",
         module_url=f"{STATIC}/zenboard-panel.js?v={VERSION}", require_admin=True,
     )
+    await hide_tv_dashboards(hass, zb)
     return True
 
 
@@ -286,6 +311,8 @@ async def ws_update(hass, connection, msg):
     if "name" in msg and (user := await hass.auth.async_get_user(tv["user_id"])):
         await hass.auth.async_update_user(user, name=f"Zen Board · {msg['name']}")
     zb.save()
+    if msg.get("dashboard"):  # also an existing dashboard the tab reuses for a TV
+        await hide_tv_dashboards(hass, zb)
     zb.changed(msg["tv"])
     connection.send_result(msg["id"], zb.public(msg["tv"]))
 

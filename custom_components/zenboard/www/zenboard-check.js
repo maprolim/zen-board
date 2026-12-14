@@ -25,3 +25,41 @@ export function checkView(viewConfig, profile) {
   });
   return out;
 }
+
+export const TV_VIEW = "custom:zenboard-tv-view";
+
+// Indexes of sections views that lost the TV view type (e.g. changed in HA's view settings dialog, which lists no
+// custom types): those that carry `zenboard.tv`, or, with no TV view left, the first one, which the TV falls back to.
+export function lostViews(config) {
+  const views = config.views || [];
+  const lost = views.flatMap((v, i) => (v.sections && v.type !== TV_VIEW && v.zenboard?.tv ? [i] : []));
+  if (lost.length || views.some((v) => v.type === TV_VIEW)) return lost;
+  const i = views.findIndex((v) => v.sections);
+  return i < 0 ? [] : [i];
+}
+
+// Same config with the lost views typed as TV views again; sections, cards, badges and header stay as they are.
+export function restoreViews(config, tvId) {
+  const lost = lostViews(config);
+  return { ...config, views: (config.views || []).map((v, i) => (lost.includes(i)
+    ? { ...v, type: TV_VIEW, zenboard: { ...v.zenboard, tv: v.zenboard?.tv || tvId } } : v)) };
+}
+
+// Why a source view cannot be copied to the TV, or "" if it can.
+export function cannotCopy(view) {
+  if (view.strategy) return t("it is generated automatically and has no stored cards");
+  if (!view.sections) return t('it is a "{type}" view: only sections views map to the TV grid', { type: view.type || "masonry" });
+  return "";
+}
+
+// TV dashboard config with its TV view's content replaced by the source view's sections, badges, header and columns.
+export function copyIntoTv(config, source, tvId) {
+  const views = config.views || [];
+  let i = views.findIndex((v) => v.type === TV_VIEW);
+  if (i < 0) i = lostViews(config)[0] ?? 0;
+  const { sections, badges, header, max_columns, ...keep } = views[i] || { title: "TV", path: "tv" };
+  const copy = JSON.parse(JSON.stringify({ sections: source.sections, badges: source.badges, header: source.header,
+    max_columns: source.max_columns })); // drops the keys the source does not have
+  const view = { ...keep, type: TV_VIEW, zenboard: { ...keep.zenboard, tv: tvId }, ...copy };
+  return { ...config, views: Object.assign([...views], { [i]: view }) };
+}
