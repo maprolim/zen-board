@@ -9,14 +9,14 @@ import logging
 import socket
 import time
 from datetime import timedelta
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import voluptuous as vol
 
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
-from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components import frontend, network, panel_custom, websocket_api
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -130,7 +130,8 @@ class ZenBoard:
         if cancel := self.timers.pop(tv_id, None):
             cancel()
         if action:
-            def fire(_now) -> None:
+            @callback
+            def fire(_now) -> None:  # without @callback HA runs it in a thread, where async_create_task is refused
                 self.timers.pop(tv_id, None)
                 self.hass.async_create_task(action())
             self.timers[tv_id] = async_call_later(self.hass, seconds, fire)
@@ -170,11 +171,18 @@ class ZenBoard:
         dev = dr.async_get(self.hass).async_get(ent.device_id) if ent and ent.device_id else None
         macs = [m for k, m in (dev.connections if dev else ()) if k == dr.CONNECTION_NETWORK_MAC]
 
+        # The global broadcast alone does not always leave the host: also send to each network's own broadcast address.
+        targets = {"255.255.255.255"}
+        for ad in await network.async_get_adapters(self.hass):
+            for ip in ad["ipv4"]:
+                targets.add(str(ip_network(f"{ip['address']}/{ip['network_prefix']}", strict=False).broadcast_address))
+
         def send() -> None:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
                 for mac in macs:
-                    sock.sendto(b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16, ("255.255.255.255", 9))
+                    for target in targets:
+                        sock.sendto(b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16, (target, 9))
 
         await self.hass.async_add_executor_job(send)
 
@@ -201,6 +209,7 @@ class ZenBoard:
         """End of case A: back to the normal dashboard and the TV off."""
         self._timer(tv_id)
         show = self.show.pop(tv_id, None)
+        _LOGGER.debug("Doorbell on %s: time is up, auto-off %s", tv_id, bool(show and show["auto_off"]))
         self.changed(tv_id)
         c = (self.tvs.get(tv_id) or {}).get("doorbell") or {}
         if show and show["auto_off"] and c.get("player"):
@@ -209,6 +218,7 @@ class ZenBoard:
     def dismiss(self, tv_id: str, keep_on: bool = False) -> None:
         """The TV left the doorbell dashboard (Back), or someone used the remote: no auto-off any more."""
         self._timer(tv_id)
+        _LOGGER.debug("Doorbell on %s: %s", tv_id, "kept on (key pressed)" if keep_on else "dismissed")
         if keep_on and tv_id in self.show:
             self.show[tv_id]["auto_off"] = False
         else:

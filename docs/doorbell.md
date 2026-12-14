@@ -20,6 +20,8 @@ launching the app) and a doorbell entity.
 - Case B: **Back** leaves the doorbell dashboard and hides the app, returning to the previous app. If Tizen refuses
   to hide it, the TV's own dashboard is shown instead. The film is not paused.
 - The integration listens to the entity itself: no automation to write.
+- Waking the TV needs **Settings > General > Network > Expert Settings > Power On with Mobile** on, and on a 2019
+  Samsung it only worked with the TV on Wi-Fi: with the network cable plugged in the packet was ignored.
 
 ## How it works
 
