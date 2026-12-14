@@ -31,7 +31,7 @@ function voice() {
   var c = t(function () { return tizen.voicecontrol.getVoiceControlClient(); });
   if (typeof c === "string") return log("voicecontrol: " + c);
   log("language: " + t(function () { return c.getCurrentLanguage(); }));
-  var words = ["luz", "ligar a luz", "sala", "temperatura", "light", "lights on", "hello"];
+  var words = ["luz", "ligar a luz", "sala", "temperatura", "light", "lights on", "hello"]; // lang-ok
   log("setCommandList: " + t(function () {
     c.setCommandList(words.map(function (w) { return new tizen.VoiceControlCommand(w); }), "FOREGROUND");
     return "ok";

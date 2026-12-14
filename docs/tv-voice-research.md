@@ -15,7 +15,7 @@ already have a working pt-BR pipeline on this HA. Zen Board can show the result 
 
 ## What the author saw on the TV (2026-12-13)
 
-- Holding the remote's mic button shows only a **"Vamos começar"** (Bixby first-run) screen, no assistant name, and
+- Holding the remote's mic button shows only a **"Vamos começar"** (Bixby first-run) screen, no assistant name, and <!-- lang-ok -->
   the TV did not hear anything. So Bixby is not even set up (needs a Samsung account sign-in, the author's step).
 - Settings → General → Voice has two items: the voice assistant entry (**Bixby**) and **Voice language**. There is
   no assistant picker, so no Alexa or Google Assistant choice on this TV.
@@ -39,13 +39,13 @@ already have a working pt-BR pipeline on this HA. Zen Board can show the result 
 - 2019 QLED launch coverage says the TVs were "compatible with" Google Assistant and Alexa, but control needed a
   separate smart speaker, and **Bixby stayed the only assistant built in** ([Tecnoblog 2019 line-up](https://tecnoblog.net/278402/samsung-tv-4k-8k-qled-led-2019/),
   [Android Police](https://www.androidpolice.com/2019/01/07/samsungs-2019-qled-tvs-will-be-compatible-with-both-google-assistant-and-alexa/)).
-- Brazil: Bixby in Portuguese was announced for the **2020** TVs ([Samsung Brasil](https://news.samsung.com/br/samsung-disponibiliza-bixby-em-portugues-para-smarttvs-2020),
-  [Tecnoblog](https://tecnoblog.net/noticias/samsung-lanca-bixby-em-portugues-para-tvs-de-2020/)); a Samsung community thread by a 2019
-  owner complains of no pt-BR Bixby, Alexa or Google ([thread](https://r1.community.samsung.com/t5/tv/ru7450-50-2019-sem-bixby-em-portugues-br-sem-alexa-e-google/td-p/10545348);
+- Brazil: Bixby in Portuguese was announced for the **2020** TVs ([Samsung Brasil](https://news.samsung.com/br/samsung-disponibiliza-bixby-em-portugues-para-smarttvs-2020), <!-- lang-ok -->
+  [Tecnoblog](https://tecnoblog.net/noticias/samsung-lanca-bixby-em-portugues-para-tvs-de-2020/)); a Samsung community thread by a 2019 <!-- lang-ok -->
+  owner complains of no pt-BR Bixby, Alexa or Google ([thread](https://r1.community.samsung.com/t5/tv/ru7450-50-2019-sem-bixby-em-portugues-br-sem-alexa-e-google/td-p/10545348); <!-- lang-ok -->
   the page returned 403 to the fetcher, so only the title and search snippet were read).
 - Alexa built-in: Amazon's list covers 2021–2026 model years, and guides say pre-2020 TVs have no built-in Alexa
   ([Amazon](https://www.amazon.com/b?ie=UTF8&node=20956836011)).
-- Google Assistant on Samsung TVs (2020–2022 models) was removed in March ([Tecnoblog](https://tecnoblog.net/noticias/tvs-da-samsung-perdem-suporte-ao-google-assistente/)).
+- Google Assistant on Samsung TVs (2020–2022 models) was removed in March ([Tecnoblog](https://tecnoblog.net/noticias/tvs-da-samsung-perdem-suporte-ao-google-assistente/)). <!-- lang-ok -->
   It was never built into the 2019 line in Brazil.
 - The firmware on this TV (1510) is newer than anything those pages describe; the author's own on-TV check above is
   the stronger evidence.
@@ -100,7 +100,7 @@ Assist over the websocket Zen Board already has (documented in [the HA developer
 2. Settings → Companion app → Assist: pick pipeline **HA Home Mind** or **Home Assistant Link**. On Android, set the
    Companion app as the default digital assistant (long-press home) or add the Assist widget.
 3. Expose the entities to Assist (Settings → Voice assistants → Expose) and give them pt-BR names.
-4. Say e.g. "ligar a luz da sala". To control the TV, expose the `media_player`/`remote` entity.
+4. Say e.g. "ligar a luz da sala". To control the TV, expose the `media_player`/`remote` entity. <!-- lang-ok -->
 
 ### B. Hands-free: voice satellite next to the TV
 
