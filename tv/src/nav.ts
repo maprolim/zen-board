@@ -2,7 +2,7 @@
 export const KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 10009, esc: 27 };
 
 function items(): HTMLElement[] {
-  const modal = document.querySelector(".zb-modal"); // an open dialog keeps the focus inside it
+  const modal = document.querySelector(".zb-modal, .zb-overlay"); // an open dialog or full-screen camera keeps the focus inside it
   const all: HTMLElement[] = Array.prototype.slice.call((modal || document).querySelectorAll("[data-focus]"));
   return all.filter((el) => el.getClientRects().length > 0); // hidden ones (badges with a visibility condition) have no box
 }
@@ -67,7 +67,9 @@ export function listen(onBack: () => void) {
     const typing = (document.activeElement as HTMLElement | null)?.tagName === "INPUT";
     if (k === KEY.back || (k === KEY.esc && !typing)) {
       e.preventDefault();
-      onBack();
+      const overlay = document.querySelector(".zb-overlay");
+      if (overlay && !document.querySelector(".zb-modal")) overlay.dispatchEvent(new Event("zb-close")); // Back closes a full-screen camera first
+      else onBack();
     } else if (k >= 37 && k <= 40 && !(typing && (k === KEY.left || k === KEY.right))) {
       e.preventDefault();
       // Nothing that way (or read-only cards only): up/down scroll the dashboard instead.
