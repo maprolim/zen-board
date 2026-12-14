@@ -47,6 +47,7 @@ export default {
   "⚠ The TV view lost its Zen Board type: no TV frame or warnings in the editor.": "⚠ A view da TV perdeu o tipo Zen Board: sem moldura da TV nem avisos no editor.",
   "Restore TV frame": "Restaurar moldura da TV",
   "TV frame restored on /{path}.": "Moldura da TV restaurada em /{path}.",
+  "Open dashboard": "Abrir dashboard",
   "Copy from a dashboard…": "Copiar de um dashboard…",
   "Dashboard": "Dashboard",
   "Overview": "Visão geral",

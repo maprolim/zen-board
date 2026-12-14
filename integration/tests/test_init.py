@@ -121,3 +121,38 @@ async def test_remove_entry_deletes_tv_users_and_tokens(hass, hass_client_no_aut
     assert hass.auth.async_validate_access_token(token) is None
     assert not [u for u in await hass.auth.async_get_users() if u.name and u.name.startswith("Zen Board")]
     assert "zenboard.tvs" not in hass_storage
+
+
+async def test_tv_dashboards_hidden_from_sidebar(hass, hass_client_no_auth, hass_ws_client):
+    entry = await _setup(hass)
+    client = await hass_client_no_auth()
+    ws = await hass_ws_client(hass)
+    tv_id, _ = await _link(client, ws)
+
+    ids = iter(range(2, 100))
+
+    async def call(**msg):
+        await ws.send_json({"id": next(ids), **msg})
+        reply = await ws.receive_json()
+        assert reply["success"], reply
+        return reply["result"]
+
+    async def sidebar():
+        return {d["url_path"]: d["show_in_sidebar"] for d in await call(type="lovelace/dashboards/list")}
+
+    tv_dash = await call(type="lovelace/dashboards/create", url_path="zenboard-test-tv", title="TV",
+                         show_in_sidebar=True, mode="storage")
+    await call(type="lovelace/dashboards/create", url_path="other-dash", title="Other", show_in_sidebar=True,
+               mode="storage")
+    await call(type="zenboard/update", tv=tv_id, dashboard="zenboard-test-tv")
+    shown = await sidebar()
+    assert (shown["zenboard-test-tv"], shown["other-dash"]) == (False, True)
+
+    # Shown again by hand: hidden at the next startup, nothing else changed.
+    await call(type="lovelace/dashboards/update", dashboard_id=tv_dash["id"], show_in_sidebar=True)
+    assert (await sidebar())["zenboard-test-tv"] is True
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    dashes = {d["url_path"]: d for d in await call(type="lovelace/dashboards/list")}
+    assert dashes["zenboard-test-tv"] == {**tv_dash, "show_in_sidebar": False}
+    assert dashes["other-dash"]["show_in_sidebar"] is True

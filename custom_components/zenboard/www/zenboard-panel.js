@@ -140,6 +140,7 @@ class ZenboardPanel extends HTMLElement {
         <div class="row">
           ${tv.dashboard
             ? `<a href="/${esc(tv.dashboard)}/tv?edit=1"><button type="button">${t("Design dashboard")}</button></a>
+               <a href="/${esc(tv.dashboard)}/tv"><button type="button" class="ghost">${t("Open dashboard")}</button></a>
                <button type="button" class="ghost copy">${t("Copy from a dashboard…")}</button>
                <span class="muted">/${esc(tv.dashboard)}</span>`
             : `<button type="button" class="create">${t("Create dashboard {path}", { path: esc(dashPath(tv)) })}</button>`}
@@ -192,7 +193,7 @@ class ZenboardPanel extends HTMLElement {
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}`,
-          icon: "mdi:television", show_in_sidebar: true, require_admin: false, mode: "storage" });
+          icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
         await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv) });
       }
       await this._ws({ type: "zenboard/update", tv: tv.id, dashboard: url_path });

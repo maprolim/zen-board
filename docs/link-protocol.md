@@ -161,7 +161,9 @@ The token travels over HTTP on the LAN, like all of HA without TLS. Whoever uses
 
 "Create dashboard" button in the tab: creates `zenboard-<id>` (e.g. `zenboard-living_room`) through HA's public WebSocket
 (`lovelace/dashboards/create` + `lovelace/config/save`), without `require_admin` (the TV's user is not an admin),
-with a `custom:zenboard-tv-view` view and a title. If one with that name already exists, the tab asks whether to use
+with a `custom:zenboard-tv-view` view and a title. TV dashboards never show in HA's sidebar: they are created hidden,
+and the integration hides the dashboard of every linked TV at startup and when the tab assigns one (only
+`show_in_sidebar` changes). They open from the tab: **Design dashboard** (edit mode) and **Open dashboard**. If one with that name already exists, the tab asks whether to use
 it untouched. When unlinking, the tab asks whether to delete the dashboard too.
 
 - **Lost TV view type.** The TV view must keep `type: custom:zenboard-tv-view`: without it the editor shows no TV
