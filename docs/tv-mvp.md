@@ -106,7 +106,7 @@ Lessons from the test:
 - **Token storage.** On the TV the token goes to Tizen's Key Manager (`tizen.keymanager`, `tv/src/token.ts`): the platform stores it encrypted and only this app's package can read it back; no privilege needed (measured on the Q80R). Trade-off: no Key Manager password, because one embedded in the `.wgt` would add nothing; so it protects against copying the app's data, not against someone with a developer-mode shell on the TV. A token left in `localStorage` by the MVP moves over by itself. If the Key Manager fails, the token stays in `localStorage` rather than losing the link. Off a TV (PC browser) it is `localStorage`.
 - **Reconnection.** HA restarting or a short drop: a "Reconnecting" banner over the dashboard. After 30 s, or with no network at all: a full screen saying which (no network, or HA not answering at the address) with an "Another address" button. After 60 s the TV scans its network for a HA that accepts its token and moves to the new address by itself. A 30 s ping (and one when the TV wakes from standby or the network returns) drops a dead socket so the library reconnects. A revoked token (or this TV removed in HA) goes back to the code screen with a note.
 - **Protocol version.** `protocol: 1` is sent when pairing; a different version from `/pair` or `zenboard/profile` shows "Update needed" and says which side is older.
-- **Profile subscription** (`zenboard/profile/subscribe`): the TV redraws when its profile changes in the tab; the open subscription is also what the tab shows as "connected". Older integrations answer `unknown_command` and the TV ignores it.
+- **Profile subscription** (`zenboard/profile/subscribe`): the TV redraws when its profile changes in the tab; the open subscription is also what the tab shows as "connected". Zoom, border and the name given when linking all arrive through it (`profile.name`), with no dashboard save; the `"TV <model>"` sent when pairing is only the suggestion in the tab's link dialog. Older integrations answer `unknown_command` and the TV ignores it.
 - **App icon** (house with a TV, 512×423; the Q80R shows nothing for other sizes).
 
 ## Left for later
@@ -116,9 +116,6 @@ Lessons from the test:
   tile `features`, `name` as an object (`{type: device}` falls back to `friendly_name`), `hass:` icons/custom icon sets.
 - `url`/`more-info` do nothing beyond the default: no details screen on the TV. `navigate` only leaves the doorbell
   dashboard for the TV's own (any path): there is no other place to go.
-- **Zoom or border changed in the tab** only arrive when some dashboard is saved or the TV reconnects: the integration does not announce profile changes.
-  Proposal for the integration: a `zenboard_profile_updated` event (or a `zenboard/subscribe_profile` WS).
-- The TV does not learn the name the user gave when linking: it sends `"TV <model>"`, and the tab asks for the name.
 - `homeassistant.local` (mDNS) was not tested: the scan found it by IP.
 - The scan only covers the TV's `/24` network.
 - Visual test done by the user looking at the TV; screenshots through DevTools still do not work.
@@ -136,7 +133,6 @@ badges (`header.badges_position`, default bottom), `layout: start|center` (`resp
 - **Header**: a `markdown` card. Its template is rendered by Home Assistant (`render_template` subscription, allowed for
   the TV's non-admin user: the frontend's own markdown card uses it for every user), so it follows state changes.
   The Markdown renderer is a small subset (headings, paragraphs, lists, bold, italic, code; links keep their text).
-- **`{{ user }}` is the TV's own HA user** ("Zen Board · TV Living room"), not a person: the header says "Hello Zen Board · TV Living room".
-  A later option may substitute a display name.
+- **`{{ user }}` is the TV's name** (the one given when linking, `profile.name`, refreshed on every redraw), not a person: the header says "Hello Living room".
 - **Not drawn, and warned about in the tab and the editor frame**: other badge types, other header cards, `footer`,
   `background`. The TV reports what it draws in `profile.badges` and `profile.header` (docs/link-protocol.md).
