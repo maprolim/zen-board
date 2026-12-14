@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The UI follows the Home Assistant language instead of the browser's.
+- "Sign in to Samsung" checks the TVs itself and says why a TV is not ready.
+
 ## 0.1.0
 
 - First version: TV discovery (SSDP and by IP), developer mode check, Samsung sign-in through a helper
