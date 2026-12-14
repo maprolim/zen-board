@@ -1,5 +1,5 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
-import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js";
+import { cannotCopy, checkView, copyIntoTv, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.2.1";
 import { setLanguage, t } from "./zenboard-i18n.js";
 
 const ERRORS = {
