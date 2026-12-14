@@ -31,10 +31,10 @@ function global:ssh {
     elseif ($command -match "rm -f /share/zenboard/dev/lock.json") { $global:lockJson = "" }
     elseif ($command -match "cat /share/zenboard/dev/lock.json") { $global:lockJson }
     elseif ($command -match "ping -c1 -W2 (\S+)") { if ($global:upIps -contains $Matches[1]) { "up" } }
-    elseif ($command -match "apps info") { if ($global:devAddon) { "version: 1" } else { $global:LASTEXITCODE = 1; "not installed" } }
+    elseif ($command -match "apps info") { if ($global:devAddon) { "version: 1`nversion_latest: 1" } else { "installed: false`nversion: null" } }
     elseif ($command -match "-w '%\{http_code\}'") { "200" }
     elseif ($command -match "api/tvs/") { '{"ok": true}' }
-    $global:LASTEXITCODE = $(if ($command -match "apps info" -and -not $global:devAddon) { 1 } else { 0 })
+    $global:LASTEXITCODE = 0
 }
 function global:scp { }
 function global:tar {
