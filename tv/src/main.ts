@@ -396,7 +396,13 @@ async function dashboard() {
   conn.subscribeEvents(() => load(), "lovelace_updated");
   // Profile changed in the tab; also how the integration knows this TV is connected (docs/link-protocol.md).
   // Integrations before wave 4 answer unknown_command: then the profile is re-read on lovelace_updated only.
-  conn.subscribeMessage((p) => JSON.stringify(p) !== lastProfile && load(), { type: "zenboard/profile/subscribe" }).catch(() => {});
+  // It fails while HA is still starting after a restart (unknown_command): try again until it holds.
+  // Once it holds, the library resubscribes by itself on every reconnect.
+  const subscribeProfile = () =>
+    conn
+      .subscribeMessage((p) => JSON.stringify(p) !== lastProfile && load(), { type: "zenboard/profile/subscribe" })
+      .catch(() => void setTimeout(subscribeProfile, 15000));
+  subscribeProfile();
   await load();
 }
 
