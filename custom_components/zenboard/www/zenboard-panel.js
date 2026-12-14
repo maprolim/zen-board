@@ -214,6 +214,7 @@ class ZenboardPanel extends HTMLElement {
   }
 
   _tvCard(tv) {
+    const tab = this._tabs?.[tv.id] || "settings";
     const p = tv.profile, e = tv.effective, o = tv.overrides;
     const facts = [p.model, p.tizen && `Tizen ${p.tizen}`, p.chromium && `Chromium ${p.chromium}`,
       p.resolution && `${p.resolution[0]}×${p.resolution[1]}`, p.memory_mb && `${p.memory_mb} MB`]
