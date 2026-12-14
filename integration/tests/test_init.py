@@ -217,7 +217,9 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     assert zb.show[tv_id] == {"dashboard": "zenboard-door", "auto_off": True}
     assert zb.profile(tv_id)["doorbell"] == "zenboard-door" and tv_id in zb.timers
     await tv.send_json({"id": 4, "type": "zenboard/doorbell/keep"})
-    assert (await tv.receive_json())["success"]
+    while (reply := await tv.receive_json())["id"] != 4:  # profile events arrive in between
+        pass
+    assert reply["success"]
     assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
     await zb.finish(tv_id)  # the countdown would do this: no auto-off after a key press
     assert not turn_off and tv_id not in zb.show
@@ -237,7 +239,9 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     assert len(turn_on) == 2 and len(play) == 1 and play[0].data["media_content_id"] == zenboard.APP_ID
     assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
     await tv.send_json({"id": 5, "type": "zenboard/doorbell/dismiss"})
-    assert (await tv.receive_json())["success"]
+    while (reply := await tv.receive_json())["id"] != 5:  # profile events arrive in between
+        pass
+    assert reply["success"]
     assert tv_id not in zb.show
 
     # Case off: nothing happens.
