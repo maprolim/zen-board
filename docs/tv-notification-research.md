@@ -80,8 +80,7 @@ Evidence below is marked **tested** (done on the real TV, 2026-12-13), **docs** 
    `notify.mobile_app_<phone>` with title "Someone is at the door", the camera snapshot, and actions
    `ZB_SHOW` ("Show on TV") and `ZB_DISMISS`.
 2. `ZB_SHOW`: an automation sets `input_text`/event `zenboard_doorbell` (camera id, timestamp) and calls
-   `media_player.select_source` "Zen Board" on `media_player.sala_4`. (Alternative with the same effect: the app is
-   already running in the background; no, it is not, because select_source starts it fresh.)
+   `media_player.select_source` "Zen Board" on `media_player.sala_4`.
 3. Zen Board, on start, asks HA for a doorbell event younger than ~60 s (its existing WebSocket to HA). If found it
    opens the camera view (MSE or MJPEG, as built in wave 4) with **Dismiss**. No new TV permissions.
 4. Dismiss: exit the app. The TV then goes to home/live TV (tested). Netflix does not come back by itself, so the
