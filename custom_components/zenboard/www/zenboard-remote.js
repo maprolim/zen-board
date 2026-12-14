@@ -44,3 +44,10 @@ export function commandFor(id, tv, on, muted) {
 
 /** The websocket message that wakes the TV (Wake-on-LAN to every MAC of its device, sent by the integration). */
 export const wakeMessage = (tv) => ({ type: "zenboard/wake", player: tv.player });
+
+/** The tabs of a TV block (labels are UI texts, translated by the panel). */
+export const TABS = [
+  { id: "settings", label: "Settings" },
+  { id: "remote", label: "Remote" },
+  { id: "doorbell", label: "Doorbell" },
+];
