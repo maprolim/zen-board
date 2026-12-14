@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import json
 import logging
+import socket
 import time
 from datetime import timedelta
 from ipaddress import ip_address
@@ -19,6 +20,8 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.http import KEY_HASS
@@ -152,9 +155,28 @@ class ZenBoard:
             self._timer(tv_id, c["minutes"] * 60, lambda: self.finish(tv_id))
         self.changed(tv_id)
         if not on:
-            await self.hass.services.async_call("media_player", "turn_on", {"entity_id": c["player"]}, blocking=False)
+            await self._wake(c["player"])
         # Even if the app looks connected: it may sit hidden behind another app, and launching brings it forward.
         self.hass.async_create_task(self._launch(tv_id, c["player"]))
+
+    async def _wake(self, player: str) -> None:
+        """The player's own turn_on when it has one (samsungtv has none without a configured action), plus a
+        Wake-on-LAN packet to every MAC of its device."""
+        try:
+            await self.hass.services.async_call("media_player", "turn_on", {"entity_id": player}, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.debug("%s has no turn_on: %s", player, err)
+        ent = er.async_get(self.hass).async_get(player)
+        dev = dr.async_get(self.hass).async_get(ent.device_id) if ent and ent.device_id else None
+        macs = [m for k, m in (dev.connections if dev else ()) if k == dr.CONNECTION_NETWORK_MAC]
+
+        def send() -> None:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                for mac in macs:
+                    sock.sendto(b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16, ("255.255.255.255", 9))
+
+        await self.hass.async_add_executor_job(send)
 
     async def _launch(self, tv_id: str, player: str) -> None:
         """Opens Zen Board on the TV (over any other app) until the app connects, waiting for a waking TV."""

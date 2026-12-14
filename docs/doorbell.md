@@ -8,7 +8,7 @@ launching the app) and a doorbell entity.
 | Doorbell entity | `binary_sensor` or `input_boolean` (rings when it turns `on`), or an `event` entity (rings on every new event) |
 | TV (media player) | the TV's `samsungtv` `media_player`; its state tells whether the TV is on |
 | Doorbell dashboard | a normal Zen Board TV dashboard (the tab can create one); put the cameras on it |
-| TV off: turn it on | case A: turn the TV on (Wake-on-LAN through `samsungtv`), open Zen Board on the doorbell dashboard, turn the TV off after **Minutes on** |
+| TV off: turn it on | case A: turn the TV on (the player's `turn_on` when it has one, plus a Wake-on-LAN packet to the MACs of its device), open Zen Board on the doorbell dashboard, turn the TV off after **Minutes on** |
 | TV on: switch to the dashboard | case B: open Zen Board (over any other app) on the doorbell dashboard; no timer |
 
 "Ring now" runs the same flow with the saved settings, to test without the doorbell.
