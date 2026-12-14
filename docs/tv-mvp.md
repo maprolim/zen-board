@@ -74,6 +74,14 @@ Install (from the repo root; stop Tizen Studio's `sdb` first, because the TV's `
 uv run --python 3.12 --with cryptography python spikes/tv/samstream_path.py sign-install <tv-ip> tv/app
 ```
 
+### Installing without typing the passwords each time (serve mode)
+
+`python spikes/tv/samstream_path.py serve [dir]` asks the two certificate passwords once and keeps them in memory only.
+While it runs, anything that can write to `<dir>/requests/` (default: next to the script) installs by dropping
+`<name>.json` with `{"app": "<built app folder>", "ip": "<optional>"}`; the outcome is in `<dir>/results/<name>.txt`.
+It only installs folders under `C:\Projetos_Code\ha-tizen` whose `config.xml` is `ZenBoardTV.ZenBoard`, and only on the two
+known TV IPs. One request at a time. Development aid: the installer add-on replaces it for users.
+
 ### Development without reinstalling (`tv/dev.mjs`)
 
 1. Install the development build once (`node build.mjs --dev`). Its `index.html` runs the code stored in `localStorage` (`zb_dev`), or the installed `main.js`.

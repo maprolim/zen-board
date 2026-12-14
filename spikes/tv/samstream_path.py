@@ -5,7 +5,7 @@ we load only the sdb/signing modules, without the __init__):
   python samstream_path.py info <ip>
   python samstream_path.py install <ip> <file.wgt>             # .wgt already signed
   python samstream_path.py sign-install <ip> <app-folder>      # signs here and installs
-  python samstream_path.py serve <ip> <app-folder>             # passwords once, then installs on request
+  python samstream_path.py serve [dir]                         # passwords once, then installs what requests/*.json ask
 The .p12 passwords are asked in the terminal (getpass); they never leave this machine.
 """
 
@@ -13,6 +13,7 @@ import asyncio
 import getpass
 import importlib.util
 import io
+import json
 import os
 import sys
 import time
@@ -75,30 +76,52 @@ async def main() -> None:
         print("installed", res.app_id, "in", round(time.time() - t2, 1), "s")
 
 
+ROOT = Path(r"C:\Projetos_Code\ha-tizen")  # serve mode only installs apps built inside the Zen Board repo/worktrees
+TVS = {"192.168.68.13", "192.168.68.60"}  # the author's TV: cable and Wi-Fi
+
+
+def check_request(req: Path) -> tuple[str, Path]:
+    """A request is JSON `{"app": "<built app folder>", "ip": "<optional TV ip>"}`. Anything else is refused."""
+    r = json.loads(req.read_text(encoding="utf8"))
+    ip, app = r.get("ip", "192.168.68.13"), Path(r["app"]).resolve()
+    if ip not in TVS:
+        raise ValueError("ip not allowed: " + ip)
+    if ROOT not in app.parents:
+        raise ValueError("app must be inside " + str(ROOT))
+    if "ZenBoardTV.ZenBoard" not in (app / "config.xml").read_text(encoding="utf8"):
+        raise ValueError("not the Zen Board TV app (config.xml)")
+    return ip, app
+
+
 async def serve() -> None:
-    """Asks the passwords once and keeps the signing identities in memory only. Each time the trigger file
-    `.install-request` appears next to this script, signs <app-folder> (fixed at start: the trigger carries no
-    path) and installs it on the TV, then writes the outcome to `.install-result`. Holds no TV connection while idle."""
+    """Asks the passwords once and keeps the signing identities in memory only. Any Zen Board session installs by
+    dropping `requests/<name>.json` next to this script (or in the folder given as the 3rd argument); the outcome
+    appears in `results/<name>.txt`. One request at a time. Holds no TV connection while idle."""
     m = load()
-    ip, folder = sys.argv[2], Path(sys.argv[3])
     sg = m["signing"]
+    here = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent
+    reqs, outs = here / "requests", here / "results"
+    reqs.mkdir(exist_ok=True)
+    outs.mkdir(exist_ok=True)
+    keyf = here / ".sdbkey.pem"
+    if not keyf.exists():
+        keyf.write_bytes(m["sdb"].generate_key())
     author = sg.SigningIdentity.from_p12((CERTS / "author.p12").read_bytes(), getpass.getpass("senha do author.p12: "))
     dist = sg.SigningIdentity.from_p12((CERTS / "distributor.p12").read_bytes(), getpass.getpass("senha do distributor.p12: "))
-    here = Path(__file__).parent
-    req, res = here / ".install-request", here / ".install-result"
-    print("ready: waiting for", req, "(Ctrl-C to stop; the passwords go away with this process)")
+    print("ready: watching", reqs, "(Ctrl-C to stop; the passwords go away with this process)")
     while True:
-        if req.exists():
-            req.unlink()
+        for req in sorted(reqs.glob("*.json")):
             try:
-                wgt = sg.sign_wgt(zip_dir(folder), author, dist)
-                async with m["sdb"].SdbClient(ip, (here / ".sdbkey.pem").read_bytes()) as tv:
+                ip, app = check_request(req)
+                wgt = sg.sign_wgt(zip_dir(app), author, dist)
+                async with m["sdb"].SdbClient(ip, keyf.read_bytes()) as tv:
                     r = await tv.install(wgt, sg.package_app_id(wgt), on_line=lambda line: print("  tv:", line))
                 out = "ok " + r.app_id
-            except Exception as e:  # report to the requester instead of dying with the passwords in memory
+            except Exception as e:  # tell the requester instead of dying with the passwords in memory
                 out = "error " + repr(e)
-            print(out)
-            res.write_text(out)
+            req.unlink()
+            print(req.name, out)
+            (outs / (req.stem + ".txt")).write_text(out)
         await asyncio.sleep(1)
 
 

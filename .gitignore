@@ -34,5 +34,5 @@ config.local.json
 *.pem
 .sdbkey*
 
-spikes/tv/.install-request
-spikes/tv/.install-result
+spikes/tv/requests/
+spikes/tv/results/
