@@ -33,7 +33,7 @@ Each linked TV gets its own Home Assistant user (not admin, local network only).
    Add integration → Zen Board**. A **Zen Board** tab appears in the sidebar.
 2. **Add-on.** **Settings → Add-ons → Add-on store → ⋮ → Repositories**, add `https://github.com/maprolim/zen-board`,
    install **Zen Board Installer** and start it.
-3. **TV developer mode.** On the TV open **Apps**, type **1 2 3 4 5** with the remote, turn **Developer mode** on and
+3. **TV developer mode.** On the TV open **Apps**, type FAST **1 2 3 4 5** with the remote, turn **Developer mode** on and
    set **Host PC IP** to your Home Assistant host's IP. Restart the TV completely (unplug it for 30 seconds).
 4. **Certificates.** In the installer, check the TV, then either **Sign in to Samsung** (a free Samsung account; the
    installer shows a one-line command to run on the computer with your browser) or **Import .p12 files** from Tizen
