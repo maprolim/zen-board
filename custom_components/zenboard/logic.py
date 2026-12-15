@@ -186,16 +186,16 @@ def clean_overrides(raw: dict) -> dict:
 
 
 CALL_DEFAULT = {"name": "", "entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
-# Entity domains a Calling Dashboard can watch; see `called` for which change calls it.
+# Entity domains a Dashboard Call can watch; see `called` for which change calls it.
 CALL_DOMAINS = ("alarm_control_panel", "binary_sensor", "event", "input_boolean", "input_button")
 MAX_CALLS = 16
 
 
 def clean_call(raw) -> dict:
-    """One Calling Dashboard as the user sets it in the tab. The entity is optional: without one,
+    """One Dashboard Call as the user sets it in the tab. The entity is optional: without one,
     only the `zenboard.call_dashboard` action calls it. A `player` from tabs before 0.4.0 is dropped."""
     if not isinstance(raw, dict):
-        raise ValueError("calling dashboard is not an object")
+        raise ValueError("dashboard call is not an object")
     out = dict(CALL_DEFAULT)
     v = raw.get("name", "")
     if not isinstance(v, str) or not 1 <= len(v.strip()) <= 40:
@@ -218,18 +218,18 @@ def clean_call(raw) -> dict:
 
 
 def clean_calls(raw) -> list[dict]:
-    """The TV's list of Calling Dashboards; names are unique per TV (the action calls them by name)."""
+    """The TV's list of Dashboard Calls; names are unique per TV (the action calls them by name)."""
     if not isinstance(raw, list) or len(raw) > MAX_CALLS:
         raise ValueError(f"calls must be a list of up to {MAX_CALLS}")
     out = [clean_call(c) for c in raw]
     names = [c["name"].casefold() for c in out]
     if len(set(names)) != len(names):
-        raise ValueError("two calling dashboards have the same name")
+        raise ValueError("two dashboard calls have the same name")
     return out
 
 
 def migrate_doorbell(tv: dict) -> bool:
-    """0.5.0 kept one `doorbell` per TV: it becomes the Calling Dashboard "Doorbell". True if the TV changed."""
+    """0.5.0 kept one `doorbell` per TV: it becomes the Dashboard Call "Doorbell". True if the TV changed."""
     if "doorbell" not in tv:
         return False
     old = tv.pop("doorbell") or {}

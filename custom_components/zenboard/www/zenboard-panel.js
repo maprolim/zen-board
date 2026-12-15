@@ -25,13 +25,13 @@ const btn = (id) => {
 };
 const grid = (ids, cls = "") => `<div class="dpad ${cls}">${ids.map((id) => (id ? btn(id) : "<span></span>")).join("")}</div>`;
 const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
-// A Calling Dashboard's path ends in its name: the "Doorbell" of 0.5.0 keeps its zenboard-<tv>-doorbell.
+// A Dashboard Call's path ends in its name: the "Doorbell" of 0.5.0 keeps its zenboard-<tv>-doorbell.
 const slug = (name) => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
 const dashPath = (tv, call) => `zenboard-${tv.id.replace(/_/g, "-")}${call ? `-${slug(call.name) || "call"}` : ""}`;
-// Entity domains a Calling Dashboard can watch (logic.CALL_DOMAINS).
+// Entity domains a Dashboard Call can watch (logic.CALL_DOMAINS).
 const CALL_DOMAINS = ["alarm_control_panel", "binary_sensor", "event", "input_boolean", "input_button"];
 
-// A calling dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
+// A called dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
 const newDashboard = (tv, door) => ({
   views: [{
     title: tv.name, path: "tv", type: TV_VIEW, zenboard: { tv: tv.id },
@@ -288,13 +288,13 @@ class ZenboardPanel extends HTMLElement {
   _callsTab(tv) {
     const ids = Object.keys(this._hass.states).filter((id) => CALL_DOMAINS.includes(id.split(".")[0])).sort();
     return `
-        <p class="muted">${t("A Calling Dashboard shows a dashboard on this TV when something happens: the doorbell rings, the mailbox opens, the alarm goes off, or an automation or a voice command calls it.")}</p>
+        <p class="muted">${t("A Dashboard Call shows a dashboard on this TV when something happens: the doorbell rings, the mailbox opens, the alarm goes off, or an automation or a voice command calls it.")}</p>
         <p><b>${t("If another one is called while one is on screen, the newest one takes over: its dashboard and its countdown.")}</b></p>
         <datalist id="call-entities-${esc(tv.id)}">${ids.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
         ${tv.calls.map((c, i) => this._callForm(tv, c, i)).join("")}
         <form class="row add-call" style="margin-top:12px">
           <label>${t("Name")}<input name="name" required maxlength="40" placeholder="${t("e.g. Mailbox")}" style="width:12em"></label>
-          <button class="ghost">${t("Add calling dashboard")}</button>
+          <button class="ghost">${t("Add dashboard call")}</button>
         </form>`;
   }
 
@@ -404,7 +404,7 @@ class ZenboardPanel extends HTMLElement {
     }
   }
 
-  // `i`: the Calling Dashboard to create a dashboard for; none for the TV's own.
+  // `i`: the Dashboard Call to create a dashboard for; none for the TV's own.
   async _createDashboard(tv, i = null) {
     const call = i == null ? null : tv.calls[i];
     const url_path = dashPath(tv, call);

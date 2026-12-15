@@ -373,7 +373,7 @@ def zb_tv(hass, tv_id):
 
 
 async def _doorbell_tv(hass, hass_client_no_auth, hass_ws_client, minutes=2):
-    """A linked TV with the Calling Dashboard "Doorbell" set up. Returns (zb, tv_id, tv ws)."""
+    """A linked TV with the Dashboard Call "Doorbell" set up. Returns (zb, tv_id, tv ws)."""
     await _setup(hass)
     admin = await hass_ws_client(hass)
     tv_id, token = await _link(await hass_client_no_auth(), admin)
@@ -440,7 +440,7 @@ async def test_alert_ends_when_the_tv_is_switched_off(hass, hass_client_no_auth,
 
 
 async def test_newest_call_wins_and_the_action(hass, hass_client_no_auth, hass_ws_client, fake_tv):
-    """A second Calling Dashboard replaces the first one on screen, with its own countdown; the action calls by name."""
+    """A second Dashboard Call replaces the first one on screen, with its own countdown; the action calls by name."""
     import custom_components.zenboard as zenboard
     from homeassistant.exceptions import ServiceValidationError
 
@@ -473,8 +473,8 @@ async def test_rename_keeps_the_call_on_screen(hass, hass_client_no_auth, hass_w
     assert zb.public(tv_id)["showing"] == "Parcel box"
 
 
-async def test_doorbell_of_0_5_0_becomes_a_calling_dashboard(hass, hass_storage):
-    """An upgrade keeps the one doorbell of 0.5.0 working, as the Calling Dashboard "Doorbell"."""
+async def test_doorbell_of_0_5_0_becomes_a_dashboard_call(hass, hass_storage):
+    """An upgrade keeps the one doorbell of 0.5.0 working, as the Dashboard Call "Doorbell"."""
     door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-den-doorbell", "minutes": 4,
             "when_off": True, "when_on": False}
     hass_storage["zenboard.tvs"] = {"version": 1, "key": "zenboard.tvs", "data": {"tvs": {"den": {

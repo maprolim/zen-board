@@ -131,13 +131,13 @@ is `true` in the tab; when the WebSocket closes, HA drops it and the tab shows "
 (one-shot) still works and returns the same fields. `name` is the name the user gave when linking (or renamed to in
 the tab), not the `"TV <model>"` the TV sent when pairing; the TV uses it as `{{ user }}` in the header.
 
-### 6. Calling Dashboards (additive, protocol stays 1)
+### 6. Dashboard Calls (additive, protocol stays 1)
 
 The profile also carries `"doorbell": "<dashboard path>" | null` and `"auto_off": bool`. While `doorbell` is set the
 app draws that dashboard instead of `dashboard`. The TV sends `zenboard/doorbell/keep` (a key was pressed while
 `auto_off` is true: HA stops the auto-off) and `zenboard/doorbell/dismiss` (Back on the doorbell dashboard).
-The field and message names come from 0.5.0's doorbell; they now serve every Calling Dashboard.
-`zenboard/update` takes `calls` (the list, see [calling-dashboards.md](calling-dashboards.md)) and `zenboard/call/test`
+The field and message names come from 0.5.0's doorbell; they now serve every Dashboard Call.
+`zenboard/update` takes `calls` (the list, see [dashboard-calls.md](dashboard-calls.md)) and `zenboard/call/test`
 (admin, `tv` and `name`) calls one. Apps without this ignore the fields and keep showing `dashboard`.
 
 ## The credential

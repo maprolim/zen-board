@@ -18,6 +18,6 @@ These record how the project was planned and tested. Names, steps and states in 
 - [base-plan.md](base-plan.md): the plan and the delivery waves.
 - [spike-editor.md](spike-editor.md), [spike-tv.md](spike-tv.md): first feasibility tests (editor view, install on the TV).
 - [distribution-research.md](distribution-research.md): HACS, add-on, Samsung store and trademark research.
-- [calling-dashboards.md](calling-dashboards.md): show a dashboard on the TV when something happens (doorbell, mailbox, alarm, an action).
+- [dashboard-calls.md](dashboard-calls.md): show a dashboard on the TV when something happens (doorbell, mailbox, alarm, an action).
 - [tv-notification-research.md](tv-notification-research.md): native TV notifications (none available on the tested TV).
 - [tv-voice-research.md](tv-voice-research.md): voice control research.

@@ -27,5 +27,5 @@ export const BUTTONS = [
 export const TABS = [
   { id: "settings", label: "Settings" },
   { id: "remote", label: "Remote" },
-  { id: "calls", label: "Calling Dashboards" },
+  { id: "calls", label: "Dashboard Calls" },
 ];

@@ -16,7 +16,7 @@ shows it live and you use it with the remote.
 
 1. **A dashboard on the TV.** Your Home Assistant dashboard, drawn live on the TV, and driven with the TV remote. When the
    doorbell rings, the mailbox opens or an automation calls it, the TV turns on (or switches) to a dashboard with your
-   cameras ([docs/calling-dashboards.md](docs/calling-dashboards.md)).
+   cameras ([docs/dashboard-calls.md](docs/dashboard-calls.md)).
 2. **The TV remote inside Home Assistant.** Each linked TV gets a `remote` entity and a **Remote** tab in the Zen Board
    panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
    press the same keys with `remote.send_command` ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
@@ -89,8 +89,8 @@ Setup, measurements and limits: [docs/camera-video.md](docs/camera-video.md).
 
 - `custom:` cards do not run on the TV; only the ones above are redrawn.
 - Locks, covers, valves, sirens and alarms only act with an explicit `tap_action` in the card.
-- Calling Dashboards: when the doorbell rings, the mailbox opens, the alarm goes off or an automation calls it, the TV
-  turns on (or switches) to a chosen dashboard. See [docs/calling-dashboards.md](docs/calling-dashboards.md).
+- Dashboard Calls: when the doorbell rings, the mailbox opens, the alarm goes off or an automation calls it, the TV
+  turns on (or switches) to a chosen dashboard. See [docs/dashboard-calls.md](docs/dashboard-calls.md).
 - Camera video: smooth only with Frigate; other cameras get MJPEG, a few frames per second. See [Camera video](#camera-video).
 - Samsung developer certificates last about one year; the installer warns 30 days before and reinstalls with new ones.
 - A factory reset of the TV removes developer mode and the app.

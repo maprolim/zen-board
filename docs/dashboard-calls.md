@@ -1,8 +1,8 @@
-# Calling Dashboards: show a dashboard on the TV when something happens
+# Dashboard Calls: show a dashboard on the TV when something happens
 
-A **Calling Dashboard** turns the TV on (or switches it) to a chosen dashboard when something happens: the doorbell
+A **Dashboard Call** turns the TV on (or switches it) to a chosen dashboard when something happens: the doorbell
 rings, the mailbox opens, the perimeter alarm goes off, or an automation, a script or a voice command calls it.
-Set them per TV in the Zen Board tab, under **Calling Dashboards** (pt-BR: **Chamar Painel**). Zen Board turns the TV
+Set them per TV in the Zen Board tab, under **Dashboard Calls** (pt-BR: **Chamar Painel**). Zen Board turns the TV
 on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no media player or other integration.
 
 | Setting | Meaning |
@@ -13,7 +13,7 @@ on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no medi
 | If the TV is off | case A: turn the TV on (Wake-on-LAN, repeated until the TV answers), open Zen Board on the dashboard, turn the TV off after **Turn it off again after (minutes)** |
 | If the TV is on | case B: open Zen Board (over any other app) on the dashboard; no timer |
 
-A Calling Dashboard is called in either way, whichever comes first:
+A Dashboard Call is called in either way, whichever comes first:
 
 - **Its entity**: `binary_sensor` or `input_boolean` when it turns `on`; `alarm_control_panel` when it turns
   `triggered`; `event` or `input_button` on every new press.
@@ -25,7 +25,7 @@ A Calling Dashboard is called in either way, whichever comes first:
     name: Mailbox
   ```
 
-  It calls every TV that has a Calling Dashboard with that name, and fails if none has.
+  It calls every TV that has a Dashboard Call with that name, and fails if none has.
 
 The dashboard the tab creates starts with a **Main dashboard** button (a `navigate` button card), so the first key press
 lands on it and OK opens the TV's own dashboard. Dashboards you made earlier do not get it: add the button yourself.
@@ -34,7 +34,7 @@ lands on it and OK opens the TV's own dashboard. Dashboards you made earlier do 
 
 ## The newest call wins
 
-If another Calling Dashboard is called while one is on screen, the newest takes over: its dashboard and its countdown
+If another Dashboard Call is called while one is on screen, the newest takes over: its dashboard and its countdown
 (the new one's minutes, started again). If the first call turned the TV on, the TV still turns off at the end.
 
 ## Behaviour
@@ -49,7 +49,7 @@ If another Calling Dashboard is called while one is on screen, the newest takes 
 
 ## Upgrading from 0.5.0
 
-The single **Doorbell** of 0.5.0 becomes a Calling Dashboard named `Doorbell`, with the same entity, dashboard and
+The single **Doorbell** of 0.5.0 becomes a Dashboard Call named `Doorbell`, with the same entity, dashboard and
 settings. Nothing to do.
 
 ## How it works
