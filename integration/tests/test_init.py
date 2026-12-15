@@ -275,6 +275,7 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client, fake_tv
     assert fake_tv.sent[-1] == power and zb.profile(tv_id)["doorbell"] is None
 
     # Case B: TV on -> dashboard shown, no timer, Back dismisses it.
+    fake_tv.on = True
     wakes = fake_tv.wakes
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
@@ -301,7 +302,7 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client, fake_tv
 async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_client, fake_tv):
     from custom_components.zenboard.logic import key_message
 
-    await _setup(hass)
+    entry = await _setup(hass)
     admin = await hass_ws_client(hass)
     tv_id, token = await _link(await hass_client_no_auth(), admin)
     await hass.async_block_till_done()
@@ -338,6 +339,7 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
     assert (await admin.receive_json())["success"]
     await hass.async_block_till_done()
     assert hass.states.get(power) is None
+    assert await hass.config_entries.async_unload(entry.entry_id)  # stops the switch platform's polling
 
 
 def zb_tv(hass, tv_id):
