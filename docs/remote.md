@@ -1,5 +1,7 @@
 # Remote keys in Home Assistant
 
+![The Remote tab of the Zen Board panel](img/panel-remote.png)
+
 Each linked TV gets a **Remote** entity (`remote.<tv>_remote`, on the TV's Zen Board device). The Remote tab of the
 Zen Board panel uses it, and so can any automation, script or dashboard: `remote.send_command` presses Samsung remote
 keys on the TV over the same channel as the power key (see [tv-power.md](tv-power.md)).

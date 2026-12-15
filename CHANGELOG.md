@@ -3,6 +3,11 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
+## Unreleased
+
+- **Remote tab**: the power button icon is drawn as an SVG (the text glyph broke on phones); play/pause is as tall as
+  back and home; less space above the keypad.
+
 ## 0.5.0
 
 - **Doorbell**: an alert no longer lingers after the TV is switched off (Zen Board's Power switch, or the remote). The next

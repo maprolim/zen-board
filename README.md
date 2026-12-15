@@ -12,6 +12,16 @@ shows it live and you use it with the remote.
 |---|---|
 | ![The Zen Board tab in Home Assistant](docs/img/link-tab.png) | ![The editor with the TV frame](docs/img/editor.png) |
 
+## What you get
+
+1. **A dashboard on the TV.** Your Home Assistant dashboard, drawn live on the TV, and driven with the TV remote. When the
+   doorbell rings, the TV turns on (or switches) to a dashboard with your cameras ([docs/doorbell.md](docs/doorbell.md)).
+2. **The TV remote inside Home Assistant.** Each linked TV gets a `remote` entity and a **Remote** tab in the Zen Board
+   panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
+   press the same keys with `remote.send_command` ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
+
+![The Remote tab of the Zen Board panel](docs/img/panel-remote.png)
+
 ## Supported TVs
 
 | TV | Status |
