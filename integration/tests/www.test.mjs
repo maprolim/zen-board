@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
-import { BUTTONS, TABS } from "../../custom_components/zenboard/www/zenboard-remote.js";
+import { BUTTONS, sendCommandYaml, TABS } from "../../custom_components/zenboard/www/zenboard-remote.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -78,3 +78,6 @@ for (const b of BUTTONS) assert.ok(b.label in PT_BR, `no pt-BR for button "${b.l
 for (const tab of TABS) assert.ok(tab.label in PT_BR, `no pt-BR for tab "${tab.label}"`);
 assert.deepEqual(TABS.map((x) => x.id), ["settings", "remote", "calls"]);
 for (const k of ["Turn the TV on to use the remote.", "Turn the TV on", "Turn the TV off"]) assert.ok(k in PT_BR, k);
+
+// "Use in automations": the YAML names the TV's remote entity; every footer text is translated.
+assert.match(sendCommandYaml("remote.sala_remote"), /^action: remote\.send_command\ntarget:\n  entity_id: remote\.sala_remote\n/);

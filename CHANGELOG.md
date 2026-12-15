@@ -10,6 +10,9 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
   by the new action `zenboard.call_dashboard` (automations, scripts, voice). The newest call takes over the screen and
   the countdown. The 0.5.0 doorbell becomes the Dashboard Call "Doorbell"; the TV app needs no update. See
   [docs/dashboard-calls.md](docs/dashboard-calls.md).
+- **Remote tab**: a collapsed footer "Use in automations" shows the TV's remote entity and a
+  ready `remote.send_command` example (both with a copy button, which also works over plain http), links to
+  [docs/remote.md](docs/remote.md), and "Show commands" prints each key's name under its button.
 - **Remote tab**: the power button icon is drawn as an SVG (the text glyph broke on phones); play/pause is as tall as
   back and home; less space above the keypad.
 
