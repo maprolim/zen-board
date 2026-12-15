@@ -99,7 +99,7 @@ loses developer mode and the app: turn developer mode on again and press **Insta
 | Not in the certificate | Check the TV and sign in to Samsung again. |
 | "Invalid format of certificate in signature" | The TV's clock is wrong (often 1970 when its time server is blocked). Fix the date on the TV. |
 | Error 118 on install | Usually a certificate that does not list the TV, or an expired certificate. |
-| The TV asks "Allow?" | Home Assistant's Samsung TV integration connecting; accept it. It does not affect the installer. |
+| The TV asks "Allow?" | Zen Board (or another Home Assistant integration) asking for the TV's remote; accept it. It does not affect the installer. |
 
 ## API for the Zen Board tab
 

@@ -36,8 +36,8 @@ What each part does:
   never changed. Each restored part leaves the lock; the last one releases it. If one fails (say the TV is off),
   it stays on the lock and a second `-Restore` finishes it.
 
-The script prints the branch, the commit and the parts it deployed. The TV must be on (wake it with
-`wake_on_lan.send_magic_packet`) and its developer host IP must be the Home Assistant host. Turn the TV off when done.
+The script prints the branch, the commit and the parts it deployed. The TV must be on (turn on its Zen Board
+power switch) and its developer host IP must be the Home Assistant host. Turn the TV off when done.
 
 ## Settings (nothing private lives in the repo)
 

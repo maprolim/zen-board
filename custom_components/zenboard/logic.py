@@ -185,19 +185,20 @@ def clean_overrides(raw: dict) -> dict:
     return out
 
 
-DOORBELL_DEFAULT = {"player": "", "entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
+DOORBELL_DEFAULT = {"entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
+DOORBELL_DOMAINS = ("binary_sensor", "event", "input_boolean")
 
 
 def clean_doorbell(raw) -> dict:
-    """What the user sets in the tab: the TV's player, the doorbell entity and dashboard, the two cases."""
+    """What the user sets in the tab: the doorbell entity and dashboard, the two cases.
+    A `player` from tabs before 0.4.0 is dropped: Zen Board drives the TV itself now."""
     if not isinstance(raw, dict):
         raise ValueError("doorbell is not an object")
     out = dict(DOORBELL_DEFAULT)
-    for key, domains in (("player", ("media_player",)), ("entity", ("binary_sensor", "event", "input_boolean"))):
-        v = raw.get(key, "")
-        if v and (not isinstance(v, str) or v.split(".")[0] not in domains):
-            raise ValueError(f"{key} must be a {'/'.join(domains)} entity")
-        out[key] = v or ""
+    v = raw.get("entity", "")
+    if v and (not isinstance(v, str) or v.split(".")[0] not in DOORBELL_DOMAINS):
+        raise ValueError(f"entity must be a {'/'.join(DOORBELL_DOMAINS)} entity")
+    out["entity"] = v or ""
     v = raw.get("dashboard", "")
     if v and not (isinstance(v, str) and re.fullmatch(r"[a-z0-9_-]{1,64}", v)):
         raise ValueError("invalid dashboard path")
@@ -215,6 +216,36 @@ def rang(old: str | None, new: str | None, domain: str) -> bool:
     if new in (None, "unavailable", "unknown") or new == old:
         return False
     return True if domain == "event" else new == "on"
+
+
+def clean_mac(v) -> str | None:
+    """`aa:bb:cc:dd:ee:ff`, or None for anything else (Tizen reports an absent adapter as empty or all zeros)."""
+    s = str(v or "").strip().lower().replace("-", ":")
+    return s if re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", s) and s != "00:00:00:00:00:00" else None
+
+
+def remember(known, *new, limit: int = 4) -> list:
+    """Newest first, no repeats, at most `limit`: a TV moves between Wi-Fi and cable, and DHCP moves it."""
+    return list(dict.fromkeys([x for x in new if x] + list(known or [])))[:limit]
+
+
+def powered(device: dict | None) -> bool:
+    """From the TV's REST info: it answers in standby for a few seconds after turning off. Older TVs have no PowerState."""
+    return device is not None and device.get("PowerState", "on") == "on"
+
+
+def key_message(key: str) -> dict:
+    return {"method": "ms.remote.control",
+            "params": {"Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"}}
+
+
+def launch_message(app_id: str) -> dict:
+    return {"method": "ms.channel.emit",
+            "params": {"event": "ed.apps.launch", "to": "host", "data": {"appId": app_id, "action_type": "DEEP_LINK"}}}
+
+
+def magic_packet(mac: str) -> bytes:
+    return b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16
 
 
 def effective_profile(profile: dict, overrides: dict) -> dict:
