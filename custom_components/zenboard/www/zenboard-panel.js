@@ -1,7 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
-import { BUTTONS, TABS } from "./zenboard-remote.js?v=0.3.0";
+import { BUTTONS, copyText, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
 // The integration loads this file as zenboard-panel.js?v=<manifest version>.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 
@@ -21,7 +21,7 @@ const ASPECTS = ["", "16:9", "16:10", "21:9", "4:3"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const btn = (id) => {
   const b = BUTTONS.find((x) => x.id === id);
-  return `<button type="button" class="ghost" data-btn="${id}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
+  return `<button type="button" class="ghost" data-btn="${id}" data-key="${b.key}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
 };
 const grid = (ids, cls = "") => `<div class="dpad ${cls}">${ids.map((id) => (id ? btn(id) : "<span></span>")).join("")}</div>`;
 const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
@@ -144,6 +144,16 @@ class ZenboardPanel extends HTMLElement {
                   background: var(--card-background-color); border: 1px solid var(--divider-color); }
         .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
         .rocker span { font-size: 11px; color: var(--secondary-text-color); }
+        /* "Show commands": each key's name under its button (roomier only while shown). */
+        .pad.cmds button { position: relative; margin-bottom: 14px; }
+        .pad.cmds button::after { content: attr(data-key); position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+                                  margin-top: 2px; font-size: 9px; line-height: 12px; white-space: nowrap; color: var(--secondary-text-color); }
+        .pad.cmds .rocker span { margin: 4px 0 2px; }
+        .pad.cmds .dpad { grid-template-columns: repeat(3, 76px); }
+        .pad.cmds .side > button, .pad.cmds .rocker, .pad.cmds .rocker button { width: 76px; }
+        .pad.cmds .dpad button[data-btn=ok] { width: 44px; }
+        .auto pre { margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); overflow-x: auto; font-size: 12px; }
+        .auto button.ghost { padding: 4px 10px; font-size: 13px; }
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
@@ -180,7 +190,14 @@ class ZenboardPanel extends HTMLElement {
       });
       el.querySelector(".add-call").onsubmit = (ev) => this._addCall(ev, tv);
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
+      el.querySelector(".show-cmds").onchange = (ev) => el.querySelector(".pad").classList.toggle("cmds", ev.target.checked);
       el.onclick = (ev) => {
+        const cp = ev.target.closest("[data-copy]");
+        if (cp) {
+          const label = cp.textContent;
+          cp.textContent = copyText(cp.dataset.copy) ? t("Copied") : t("Copy failed: select the text and copy it");
+          setTimeout(() => (cp.textContent = label), 2000);
+        }
         const id = ev.target.closest("[data-btn]")?.dataset.btn;
         if (id) this._press(tv, id);
       };
@@ -280,6 +297,15 @@ class ZenboardPanel extends HTMLElement {
             <div class="side">${rocker("ch_up", "ch_down", "CH")}${btn("guide")}</div>
           </div>
           <p class="muted remote-hint"></p>
+          <details class="auto">
+            <summary>${t("Use in automations")}</summary>
+            <p class="muted">${t("Any automation or script can press these keys with remote.send_command.")}</p>
+            <p>${t("Remote entity")}: <code>${esc(tv.remote)}</code> <button type="button" class="ghost" data-copy="${esc(tv.remote)}">${t("Copy")}</button></p>
+            <pre>${esc(sendCommandYaml(tv.remote))}</pre>
+            <p><button type="button" class="ghost" data-copy="${esc(sendCommandYaml(tv.remote))}">${t("Copy")}</button>
+              <a href="https://github.com/maprolim/zen-board/blob/main/docs/remote.md" target="_blank" rel="noopener">${t("All keys and options")}</a></p>
+            <label class="check"><input type="checkbox" class="show-cmds"> ${t("Show commands")}</label>
+          </details>
         </div>
         <div role="tabpanel" data-panel="calls" ${tab === "calls" ? "" : "hidden"}>${this._callsTab(tv)}</div>
       </div></div>`;

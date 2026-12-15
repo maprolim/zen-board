@@ -29,3 +29,25 @@ export const TABS = [
   { id: "remote", label: "Remote" },
   { id: "calls", label: "Dashboard Calls" },
 ];
+
+/** The `remote.send_command` example shown in the Remote tab's "Use in automations" footer. */
+export const sendCommandYaml = (entity) =>
+  `action: remote.send_command\ntarget:\n  entity_id: ${entity}\ndata:\n  command: [KEY_HOME, KEY_RIGHT, KEY_ENTER]`;
+
+/** Copies text; true only when it really was copied. The panel often runs on plain http (by IP), where `navigator.clipboard` is missing:
+ * so a selected textarea comes first (synchronous, inside the click) and the API is only the fallback. */
+export function copyText(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.cssText = "position:fixed;opacity:0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* try the API */ }
+  area.remove();
+  if (!ok && window.isSecureContext && navigator.clipboard) {
+    navigator.clipboard.writeText(text).catch(() => {});
+    ok = true;
+  }
+  return ok;
+}
