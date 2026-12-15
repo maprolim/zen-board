@@ -133,7 +133,10 @@ def test_migrate_doorbell():
     assert tv["calls"] == [{"name": "Doorbell", **door}]
     assert not L.migrate_doorbell(tv)  # once
     tv = {"doorbell": {"entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}}
-    assert L.migrate_doorbell(tv) and tv == {}  # never set up: nothing to keep
+    assert L.migrate_doorbell(tv) and tv == {"calls": []}  # never set up: nothing to keep
+    box = {**door, "name": "Mailbox"}
+    tv = {"doorbell": {**door, "minutes": 9}, "calls": [{"name": "Doorbell", **door}, box]}  # back from a 0.5.0 downgrade
+    assert L.migrate_doorbell(tv) and tv["calls"] == [{"name": "Doorbell", **door, "minutes": 9}, box]
 
 
 def test_tv_power_helpers():

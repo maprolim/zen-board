@@ -233,8 +233,11 @@ def migrate_doorbell(tv: dict) -> bool:
     if "doorbell" not in tv:
         return False
     old = tv.pop("doorbell") or {}
+    # A downgrade to 0.5.0 keeps `calls`: its doorbell replaces the "Doorbell" there instead of doubling it.
+    calls = [c for c in tv.get("calls") or [] if c["name"].casefold() != "doorbell"]
     if old.get("entity") or old.get("dashboard"):
-        tv.setdefault("calls", []).insert(0, clean_call({**old, "name": "Doorbell"}))
+        calls.insert(0, clean_call({**old, "name": "Doorbell"}))
+    tv["calls"] = calls
     return True
 
 
