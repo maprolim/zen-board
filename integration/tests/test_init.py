@@ -349,11 +349,12 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
                                            connections={(dr.CONNECTION_NETWORK_MAC, "00:11:22:33:44:77")})
     assert hass.data["zenboard"].known_macs(tv_id) == ["00:11:22:33:44:77"]
 
+    await tv.close()  # unlinking revokes its token: an open socket would leave its heartbeat timer behind
+    await hass.async_block_till_done()
     await admin.send_json({"id": 6, "type": "zenboard/unlink", "tv": tv_id})
     assert (await admin.receive_json())["success"]
     await hass.async_block_till_done()
     assert hass.states.get(power) is None
-    await tv.close()  # the unlinked TV's socket would keep its heartbeat timer
     await admin.close()
     assert await hass.config_entries.async_unload(entry.entry_id)
 
