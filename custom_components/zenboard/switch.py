@@ -10,10 +10,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 
 from . import DOMAIN, SIGNAL, ZenBoard
 
-SCAN_INTERVAL = timedelta(seconds=10)
+EVERY = timedelta(seconds=10)
 PARALLEL_UPDATES = 0
 
 
@@ -28,6 +29,7 @@ class Power(SwitchEntity):
     _attr_name = "Power"
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_icon = "mdi:television"
+    _attr_should_poll = False  # own timer: it stops with the entity, also when the TV is unlinked
 
     def __init__(self, zb: ZenBoard, tv_id: str) -> None:
         self.zb, self.tv_id = zb, tv_id
@@ -44,6 +46,8 @@ class Power(SwitchEntity):
                 self.async_schedule_update_ha_state(True)
 
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL, changed))
+        self.async_on_remove(async_track_time_interval(
+            self.hass, callback(lambda _: self.async_schedule_update_ha_state(True)), EVERY))
 
     async def async_update(self) -> None:
         if self.tv_id in self.zb.tvs:
