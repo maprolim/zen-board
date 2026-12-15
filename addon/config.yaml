@@ -1,5 +1,5 @@
 name: Zen Board Installer
-version: "0.1.1"
+version: "0.1.2"
 slug: zenboard_installer
 description: Installs and updates the Zen Board app on Samsung Tizen TVs over the network.
 url: https://github.com/maprolim/zen-board/tree/main/addon

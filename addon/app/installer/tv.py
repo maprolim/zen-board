@@ -38,6 +38,7 @@ class TvInfo:
     developer_mode: bool = False
     developer_ip: str = ""
     host_ip: str = ""  # this machine's address as the TV sees it
+    link: str = ""  # "wired" or "wireless" (Samsung's `networkType`), "" when unknown
     duid: str = ""
     tizen: str = ""
     installed_version: str | None = None
@@ -113,6 +114,8 @@ async def probe(session: aiohttp.ClientSession, ip: str) -> TvInfo:
     info.model = str(device.get("modelName") or "")
     info.developer_mode = str(device.get("developerMode")) == "1"
     info.developer_ip = str(device.get("developerIP") or "")
+    if device.get("networkType") in ("wired", "wireless"):
+        info.link = device["networkType"]
     return info
 
 

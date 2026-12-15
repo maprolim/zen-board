@@ -36,6 +36,10 @@ const EN = {
   upload_label: "Use a local package instead (.wgt):",
   log_title: "Activity",
   model_ip: "{model} · {ip}",
+  wired: "cable",
+  wireless: "Wi-Fi",
+  other_ips: "Other addresses: {ips}",
+  up_to_date: "Up to date",
   off: "Not answering (turned off?)",
   dev_ok: "Developer mode ready",
   dev_off: "Developer mode is off.",
@@ -171,7 +175,7 @@ function renderTvs() {
   }
   el.className = "";
   el.innerHTML = state.tvs.map((tv) => {
-    const busy = state.busy.has(tv.ip);
+    const busy = state.busy.has(tv.id || tv.ip);
     const lines = [];
     if (!tv.reachable) lines.push(`<span class="muted">${t("off")}</span>`);
     else if (!tv.developer_mode) lines.push(`<span class="bad">${t("dev_off")}</span><div class="hint">${t("dev_steps", { host: esc(tv.host_ip) })}</div>`);
@@ -184,15 +188,20 @@ function renderTvs() {
     } else facts.push(`<span class="muted">${t("not_checked")}</span>`);
     const ready = tv.reachable && tv.developer_ip_ok;
     const target = targetVersion();
-    const label = tv.installed_version && target && newer(target, tv.installed_version) ? t("update", { v: esc(target) }) : t("install");
+    const outdated = tv.installed_version && target && newer(target, tv.installed_version);
+    const current = tv.installed_version && target && !outdated;
+    const label = outdated ? t("update", { v: esc(target) }) : t("install");
     const buttons = [
       `<button data-act="check" ${!ready || busy ? "disabled" : ""}>${t("check")}</button>`,
-      `<button data-act="install" ${!ready || busy ? "disabled" : ""}>${label}</button>`,
+      current ? `<span class="ok">${t("up_to_date")}</span>` : `<button data-act="install" ${!ready || busy ? "disabled" : ""}>${label}</button>`,
       `<button data-act="reinstall" class="flat" ${!ready || busy || !tv.installed_version ? "disabled" : ""}>${t("reinstall")}</button>`,
       `<button data-act="forget" class="danger" ${busy ? "disabled" : ""}>${t("forget")}</button>`,
     ];
-    return `<div class="tv" data-ip="${esc(tv.ip)}">
-      <b>${esc(tv.name || tv.ip)}</b> <span class="muted">${t("model_ip", { model: esc(tv.model), ip: esc(tv.ip) })}${tv.tizen ? " · Tizen " + esc(tv.tizen) : ""}</span>
+    const addr = esc(tv.ip) + (tv.link ? ` (${t(tv.link)})` : "");
+    const others = (tv.ips || []).filter((a) => a !== tv.ip);
+    return `<div class="tv" data-ip="${esc(tv.id || tv.ip)}">
+      <b>${esc(tv.name || tv.ip)}</b> <span class="muted">${t("model_ip", { model: esc(tv.model), ip: addr })}${tv.tizen ? " · Tizen " + esc(tv.tizen) : ""}</span>
+      ${others.length ? `<div class="hint">${t("other_ips", { ips: esc(others.join(", ")) })}</div>` : ""}
       <div>${lines.join("")}</div>
       <div>${facts.join(" · ")}</div>
       <div class="row">${busy ? `<span class="muted">${t("working")}</span>` : buttons.join("")}</div>
@@ -201,17 +210,19 @@ function renderTvs() {
 }
 
 function upsert(tv) {
-  const i = state.tvs.findIndex((x) => x.ip === tv.ip);
-  if (i >= 0) state.tvs[i] = tv;
-  else state.tvs.push(tv);
+  // A check can learn the DUID (the TV's id changes): replace every row that is the same TV.
+  const same = (x) => x.id === tv.id || (x.ips || []).some((a) => (tv.ips || []).includes(a));
+  const i = state.tvs.findIndex(same);
+  state.tvs = state.tvs.filter((x) => !same(x));
+  state.tvs.splice(i < 0 ? state.tvs.length : i, 0, tv);
   renderTvs();
 }
 
 async function tvAction(ip, act) {
-  const tv = state.tvs.find((x) => x.ip === ip);
+  const tv = state.tvs.find((x) => x.id === ip);
   if (act === "forget") {
     await api(`api/tvs/${ip}`, { method: "DELETE" });
-    state.tvs = state.tvs.filter((x) => x.ip !== ip);
+    state.tvs = state.tvs.filter((x) => x.id !== ip);
     return renderTvs();
   }
   if (act === "reinstall" && !confirm(t("reinstall_confirm"))) return;
@@ -279,7 +290,7 @@ async function startSignin() {
       try { upsert(await api(`api/tvs/${tv.ip}/check`, { method: "POST" })); } catch (err) { log(`${tv.name || tv.ip}: ${err.message}`, "bad"); }
     }
   }
-  const ips = state.tvs.filter((tv) => tv.duid).map((tv) => tv.ip);
+  const ips = state.tvs.filter((tv) => tv.duid).map((tv) => tv.id);
   if (!ips.length) {
     const why = state.tvs.map((tv) => `${esc(tv.name || tv.ip)}: ` + (!tv.reachable ? t("off") : !tv.developer_mode ? t("dev_off") : !tv.developer_ip_ok ? t("dev_wrong", { dev: esc(tv.developer_ip), host: esc(tv.host_ip) }) : t("signin_check_failed")));
     box.innerHTML = `<p class="warn">${t("signin_need_tv")}</p>${why.map((w) => `<div class="hint">${w}</div>`).join("")}`;

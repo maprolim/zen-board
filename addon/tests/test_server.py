@@ -1,12 +1,13 @@
 """The HTTP API through aiohttp's test client (no TV, no GitHub)."""
 
 import io
+import json
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 from conftest import make_p12, make_wgt
 
-from installer import server
+from installer import server, tv
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ async def test_bad_ip_and_signin_without_tv(client):
 
 async def test_signin_relay(client):
     inst = client.app[server.INST]
-    inst.state["tvs"]["10.0.0.9"] = {"ip": "10.0.0.9", "duid": "D9"}
+    inst.remember("10.0.0.9", duid="D9")
     started = await (await client.post("/api/certs/signin", json={"tvs": ["10.0.0.9"]})).json()
     assert started["duids"] == ["D9"] and "helper.ps1 | iex" in started["windows"]
     code = started["code"]
@@ -69,3 +70,52 @@ async def test_guard_blocks_the_lan(data):
         assert (await c.get("/api/status")).status == 200
     assert not server.trusted(type("R", (), {"remote": "192.168.1.20"})(), app[server.INST])
     assert server.trusted(type("R", (), {"remote": "172.30.32.2"})(), app[server.INST])
+
+
+def old_state(data, tvs):
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "state.json").write_text(json.dumps({"tvs": tvs}))
+
+
+def test_migration_merges_one_tv_seen_at_two_addresses(data):
+    old_state(data, {
+        "10.0.0.5": {"ip": "10.0.0.5", "name": "TV", "duid": "D1", "installed_version": "0.3.0", "seen": "2026-01-01T00:00:00"},
+        "10.0.0.6": {"ip": "10.0.0.6", "name": "TV", "duid": "D1", "installed_version": "0.4.0", "seen": "2026-02-01T00:00:00"},
+        "10.0.0.7": {"ip": "10.0.0.7", "name": "Other"},
+    })
+    inst = server.Installer(data, {})
+    assert set(inst.state["tvs"]) == {"D1", "10.0.0.7"}
+    entry = inst.state["tvs"]["D1"]
+    assert (entry["ip"], entry["ips"], entry["installed_version"]) == ("10.0.0.6", ["10.0.0.6", "10.0.0.5"], "0.4.0")
+    assert inst.find("10.0.0.5") is entry and inst.find("D1") is entry
+    assert server.Installer(data, {}).state == inst.state  # migrated state is saved and stable
+
+
+def test_learning_the_duid_merges_the_new_address_into_the_old_entry(data):
+    inst = server.Installer(data, {})
+    inst.remember("10.0.0.5", duid="D1", installed_version="0.3.0")
+    inst.remember("10.0.0.6", name="TV")  # a second address, DUID not read yet
+    assert set(inst.state["tvs"]) == {"D1", "10.0.0.6"}
+    inst.remember("10.0.0.6", duid="D1")
+    assert list(inst.state["tvs"]) == ["D1"]
+    assert inst.state["tvs"]["D1"]["ips"] == ["10.0.0.6", "10.0.0.5"]
+
+
+async def test_list_tries_known_addresses_and_shows_one_row(client, monkeypatch):
+    inst = client.app[server.INST]
+    inst.remember("10.0.0.5", duid="D1", name="TV", installed_version="0.4.0")
+    inst.remember("10.0.0.6", duid="D1")  # now at .6; .5 is a known old address
+
+    async def probe(session, ip):
+        info = tv.TvInfo(ip=ip)
+        if ip == "10.0.0.5":  # only the old address answers (the TV moved back to its cable)
+            info.reachable, info.name, info.link = True, "TV", "wired"
+        return info
+
+    monkeypatch.setattr(tv, "probe", probe)
+    rows = (await (await client.get("/api/tvs")).json())["tvs"]
+    assert len(rows) == 1
+    assert (rows[0]["id"], rows[0]["ip"], rows[0]["link"], rows[0]["installed_version"]) == ("D1", "10.0.0.5", "wired", "0.4.0")
+    assert rows[0]["ips"] == ["10.0.0.5", "10.0.0.6"]
+    assert (await client.delete("/api/tvs/10.0.0.6")).status == 200  # any known address forgets the TV
+    assert inst.state["tvs"] == {}
