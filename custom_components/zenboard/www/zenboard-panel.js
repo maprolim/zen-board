@@ -2,6 +2,8 @@
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
 import { BUTTONS, TABS } from "./zenboard-remote.js?v=0.3.0";
+// The integration loads this file as zenboard-panel.js?v=<manifest version>.
+const VERSION = new URL(import.meta.url).searchParams.get("v");
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
@@ -136,7 +138,7 @@ class ZenboardPanel extends HTMLElement {
         label.check { flex-direction: row; align-items: center; padding-bottom: 8px; }
       </style>
       <div class="zb">
-        <h1>Zen Board</h1>
+        <h1>Zen Board ${VERSION ? `<span class="muted">v${esc(VERSION)}</span>` : ""}</h1>
         <div class="note" id="note">${esc(note)}</div>
         <div class="card">
           <h2>${t("Link a TV")}</h2>
