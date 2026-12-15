@@ -148,3 +148,57 @@ async def test_an_address_given_to_another_tv_is_not_adopted(client, monkeypatch
     assert not (await inst.probe_tv("D1")).reachable or inst.find("D1")["ip"] == "10.0.0.6"
     inst.remember("10.0.0.5", duid="D2")  # a check over sdb finds a different DUID there
     assert inst.find("D1")["ips"] == ["10.0.0.6"] and inst.find("D2")["ips"] == ["10.0.0.5"]
+
+
+async def test_python_helper_survives_idle_and_aborted_connections(data, monkeypatch):
+    """Browsers open idle or aborted connections to localhost:4794 before the real POST."""
+    import asyncio
+    import socket
+    import subprocess
+    import sys
+    from urllib.parse import quote
+
+    from installer import signin
+    from installer.vendor.samstream.samsung_cert import SamsungCertError
+
+    async def refused(*_args, **_kwargs):
+        raise SamsungCertError("refused in test")
+
+    monkeypatch.setattr(signin, "request_author", refused)
+    app = server.make_app(data, {"port": 0}, trust_all=True)
+    async with TestClient(TestServer(app)) as c:
+        item = app[server.INST].signins.start(["D9"])
+        script = signin.python_helper(str(c.make_url(f"/signin/{item.code}"))).replace("webbrowser.open(url)", "pass")
+        helper = data.parent / "helper.py"
+        helper.write_text(script)
+        proc = subprocess.Popen([sys.executable, str(helper)], stdout=subprocess.DEVNULL)
+        try:
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", 4794), 0.2).close()  # aborted probe
+                    break
+                except OSError:
+                    await asyncio.sleep(0.2)
+            idle = socket.create_connection(("127.0.0.1", 4794))  # never sends anything
+            form = "code=" + quote('{"access_token":"t","userId":"u","inputEmailID":"a@b.c"}')
+            request = f"POST /signin/callback HTTP/1.1\r\nHost: localhost\r\nContent-Length: {len(form)}\r\n\r\n{form}"
+            reply = await asyncio.to_thread(lambda: _post(request))
+            assert reply.startswith(b"HTTP/1.0 200")
+            assert await asyncio.to_thread(proc.wait, 10) == 0
+            idle.close()
+        finally:
+            proc.kill()
+        for _ in range(50):
+            if item.status != "issuing":
+                break
+            await asyncio.sleep(0.1)
+        assert item.status == "error" and item.error["error"] == "samsung_refused"
+
+
+def _post(request: str) -> bytes:
+    import socket
+
+    with socket.create_connection(("127.0.0.1", 4794), 10) as s:
+        s.settimeout(15)
+        s.sendall(request.encode())
+        return s.recv(300)

@@ -154,69 +154,93 @@ Write-Host 'Zen Board: opening the Samsung sign-in page in your browser...'
 Write-Host 'Waiting for the sign-in (close this window to cancel).'
 Start-Process $url
 try {
-  while ($true) {
+  $relayed = $false
+  while (-not $relayed) {
     $client = $listener.AcceptTcpClient()
-    $stream = $client.GetStream()
-    $reader = New-Object System.IO.StreamReader ($stream, [System.Text.Encoding]::ASCII)
-    $first = $reader.ReadLine()
-    $length = 0
-    while ((($line = $reader.ReadLine()) -ne $null) -and ($line -ne '')) {
-      if ($line -match '^Content-Length:\s*(\d+)') { $length = [int]$Matches[1] }
-    }
-    $chars = New-Object char[] $length
-    $read = 0
-    while ($read -lt $length) { $read += $reader.Read($chars, $read, $length - $read) }
-    $body = -join $chars
-    $done = $first -like 'POST /signin/callback*'
-    if ($done) {
-      Invoke-RestMethod -Uri $base -Method Post -ContentType 'application/json' -Body (@{ body = $body } | ConvertTo-Json) | Out-Null
-      $html = '<html><body style="font-family:sans-serif"><h2>Zen Board</h2><p>Done. Close this tab and go back to Home Assistant.</p></body></html>'
-      $status = '200 OK'
-    } else { $html = ''; $status = '404 Not Found' }
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($html)
-    $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
-    $stream.Write($head, 0, $head.Length)
-    $stream.Write($bytes, 0, $bytes.Length)
-    $client.Close()
-    if ($done) { Write-Host 'Zen Board: sign-in sent to Home Assistant. You can close this window.'; break }
+    # Browsers open idle or aborted connections ahead of the real request: a slow or broken one must not stop the wait.
+    $client.ReceiveTimeout = 5000
+    try {
+      $stream = $client.GetStream()
+      $reader = New-Object System.IO.StreamReader ($stream, [System.Text.Encoding]::ASCII)
+      $first = $reader.ReadLine()
+      if ($null -eq $first) { continue }
+      $length = 0
+      while ((($line = $reader.ReadLine()) -ne $null) -and ($line -ne '')) {
+        if ($line -match '^Content-Length:\s*(\d+)') { $length = [int]$Matches[1] }
+      }
+      $chars = New-Object char[] $length
+      $read = 0
+      while ($read -lt $length) { $read += $reader.Read($chars, $read, $length - $read) }
+      $body = -join $chars
+      $status = '404 Not Found'
+      $html = ''
+      if ($first -like 'POST /signin/callback*') {
+        $relayed = $true
+        try {
+          Invoke-RestMethod -Uri $base -Method Post -ContentType 'application/json' -Body (@{ body = $body } | ConvertTo-Json) | Out-Null
+          $html = '<html><body style="font-family:sans-serif"><h2>Zen Board</h2><p>Done. Close this tab and go back to Home Assistant.</p></body></html>'
+          $status = '200 OK'
+          Write-Host 'Zen Board: sign-in sent to Home Assistant. You can close this window.'
+        } catch {
+          $html = '<html><body style="font-family:sans-serif"><h2>Zen Board</h2><p>Home Assistant did not accept the sign-in. Start it again from the installer.</p></body></html>'
+          $status = '502 Bad Gateway'
+          Write-Host "Zen Board: Home Assistant did not accept the sign-in: $($_.Exception.Message)"
+        }
+      }
+      $bytes = [System.Text.Encoding]::UTF8.GetBytes($html)
+      $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+      $stream.Write($head, 0, $head.Length)
+      $stream.Write($bytes, 0, $bytes.Length)
+    } catch {
+      if ($relayed) { Write-Host "Zen Board: $($_.Exception.Message)" }
+    } finally { $client.Close() }
   }
 } finally { $listener.Stop() }
 """
 
 PYTHON = r'''# Zen Board: Samsung sign-in helper. Catches Samsung's answer on localhost:4794 and
 # sends it to the Zen Board Installer add-on. Nothing is installed on this computer.
-import http.server, json, urllib.request, webbrowser
+import http.server, json, time, urllib.request, webbrowser
 
 BASE = @BASE@
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 10  # browsers open idle connections ahead of the real request
+
     def do_POST(self):
         if not self.path.startswith("/signin/callback"):
             self.send_error(404)
             return
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        self.server.done = True
         request = urllib.request.Request(BASE, json.dumps({"body": body}).encode(), {"Content-Type": "application/json"})
-        urllib.request.urlopen(request, timeout=30).read()
-        page = b"<html><body style='font-family:sans-serif'><h2>Zen Board</h2><p>Done. Close this tab and go back to Home Assistant.</p></body></html>"
-        self.send_response(200)
+        try:
+            urllib.request.urlopen(request, timeout=30).read()
+            page, code = b"<html><body style='font-family:sans-serif'><h2>Zen Board</h2><p>Done. Close this tab and go back to Home Assistant.</p></body></html>", 200
+            print("Zen Board: sign-in sent to Home Assistant. You can close this window.")
+        except Exception as err:
+            page, code = b"<html><body style='font-family:sans-serif'><h2>Zen Board</h2><p>Home Assistant did not accept the sign-in. Start it again from the installer.</p></body></html>", 502
+            print("Zen Board: Home Assistant did not accept the sign-in:", err)
+        self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page)))
         self.end_headers()
         self.wfile.write(page)
-        self.server.done = True
 
     def log_message(self, *args):
         pass
 
 
 url = json.load(urllib.request.urlopen(BASE, timeout=30))["sign_in_url"]
-server = http.server.HTTPServer(("127.0.0.1", 4794), Handler)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 4794), Handler)
+server.daemon_threads = True
+server.timeout = 0.5
 server.done = False
 print("Zen Board: opening the Samsung sign-in page in your browser...")
 print("If it does not open, visit:", url)
 webbrowser.open(url)
 while not server.done:
     server.handle_request()
-print("Zen Board: sign-in sent to Home Assistant. You can close this window.")
+time.sleep(1)  # let the answer page reach the browser
 '''
