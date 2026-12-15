@@ -78,9 +78,15 @@ The Samsung TV and Wake-on-LAN integrations are not needed.
    install **Zen Board Installer** and start it.
 3. **TV developer mode.** On the TV open **Apps → ⚙ Settings** (top right), type FAST **1 2 3 4 5** with the remote, turn
    **Developer mode** on and set **Host PC IP** to your Home Assistant host's IP. Restart the TV completely (unplug it for 30 seconds).
-4. **Certificates.** In the installer, check the TV, then either **Sign in to Samsung** (a free Samsung account; the
-   installer shows a one-line command to run on the computer with your browser) or **Import .p12 files** from Tizen
-   Studio. Details: [addon/DOCS.md](addon/DOCS.md).
+4. **Certificates.** The TV only runs apps signed with Samsung developer certificates. In the installer:
+   1. Press **Search the network** (or **Add by IP**), then **Check** on the TV.
+   2. Press **Sign in to Samsung**. The installer shows a one-line command.
+   3. Run it on the computer where you use your browser (PowerShell on Windows, a terminal on macOS or Linux).
+   4. Your browser opens Samsung's page: sign in with a free Samsung account (create one if needed).
+   5. The installer receives the certificates and shows them as ready. They last about a year.
+
+   Already have `author.p12` and `distributor.p12` from Tizen Studio? Use **Import .p12 files** instead.
+   Details and fixes: [addon/DOCS.md](addon/DOCS.md#4-certificates).
 5. **Install** the app on the TV from the installer. It opens and shows a code.
 6. **Link.** In the Zen Board tab, **Link a TV** and type the code.
 7. **Design.** **Design dashboard** opens the TV's dashboard in Home Assistant's editor, framed like the TV's screen.
