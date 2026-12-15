@@ -55,12 +55,31 @@ Each linked TV gets its own Home Assistant user (not admin, local network only).
 `custom:mini-graph-card`, redrawn by the TV app itself; entity badges and a `markdown` header. Any other card shows as "Card not supported" on
 the TV, and the editor and the tab warn about it. Full list: [docs/tv-mvp.md](docs/tv-mvp.md).
 
+## Camera video
+
+Cameras in a `custom:advanced-camera-card` play live on the TV. Zen Board works without Frigate, but **smooth video
+needs Frigate** (the add-on and its Home Assistant integration). Without it you get a slow picture.
+
+| You have | The card shows | What to expect |
+|---|---|---|
+| **Frigate add-on + Frigate integration** (HACS); camera stream up to 1080p, or a `<camera>_sub` stream in go2rtc | **Smooth video** | About 10 to 15 frames per second (as many as the camera sends), under 1 s behind live |
+| Frigate, but the camera has only a stream above 1080p (many 2K/4K main streams) | MJPEG | The TV cannot decode that size smoothly. Add a smaller `_sub` stream to get smooth video |
+| **No Frigate** (generic, ONVIF or cloud cameras) | **MJPEG** from Home Assistant | A few frames per second (2 fps measured on one camera): it moves, but like a slideshow |
+| More cameras than `max_live_video` allows, or off screen | Snapshots | A new still picture about twice a second |
+
+The card tries them in this order and falls back by itself when one fails. Nothing breaks without Frigate. A smoother
+path without Frigate is a possible future item, not promised.
+
+To tell which one a camera uses: smooth and almost live is Frigate; a few pictures per second is MJPEG. The TV's
+console says why a camera left the smooth path (`camera video failed, MJPEG instead: <camera> <reason>`).
+Setup, measurements and limits: [docs/camera-video.md](docs/camera-video.md).
+
 ## Limits
 
 - `custom:` cards do not run on the TV; only the ones above are redrawn.
 - Locks, covers, valves, sirens and alarms only act with an explicit `tap_action` in the card.
 - Doorbell: when it rings, the TV turns on (or switches) to a dashboard with the cameras. See [docs/doorbell.md](docs/doorbell.md).
-- Camera video: smooth (go2rtc MSE) for Frigate cameras up to 1080p, MJPEG otherwise. See [docs/camera-video.md](docs/camera-video.md).
+- Camera video: smooth only with Frigate; other cameras get a steadier but delayed picture, or a slow one. See [Camera video](#camera-video).
 - Samsung developer certificates last about one year; the installer warns 30 days before and reinstalls with new ones.
 - A factory reset of the TV removes developer mode and the app.
 - Home Assistant Container or Core (no add-ons): the TV app must be signed and installed by hand.
