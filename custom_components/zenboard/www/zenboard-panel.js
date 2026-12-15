@@ -176,7 +176,7 @@ class ZenboardPanel extends HTMLElement {
         f.onsubmit = (ev) => this._saveCall(ev, tv, i);
         f.querySelector(".call-now").onclick = () => this._callNow(tv, tv.calls[i]);
         f.querySelector(".remove-call").onclick = () => this._removeCall(tv, i);
-        f.querySelector(".create-call")?.addEventListener("click", () => this._createDashboard(tv, i));
+        f.querySelector(".create-call")?.addEventListener("click", () => this._createDashboard(tv, i, f.from?.value));
       });
       el.querySelector(".add-call").onsubmit = (ev) => this._addCall(ev, tv);
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
@@ -300,6 +300,8 @@ class ZenboardPanel extends HTMLElement {
 
   _callForm(tv, c, i) {
     const mine = this._dashes.some((x) => x.url_path === c.dashboard);
+    // Other calls whose dashboard exists: a new one can start as a copy of it.
+    const from = tv.calls.filter((x, j) => j !== i && x.dashboard && this._dashes.some((d) => d.url_path === x.dashboard));
     return `
         <form class="call step" data-i="${i}">
           <h3>${esc(c.name)}${tv.showing === c.name ? ` <span class="status on">${t("on screen now")}</span>` : ""}</h3>
@@ -312,7 +314,9 @@ class ZenboardPanel extends HTMLElement {
               this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === c.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
             </select></label>
             ${c.dashboard && mine ? `<a href="/${esc(c.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design this dashboard")}</button></a>`
-              : `<button type="button" class="ghost create-call">${t("Create dashboard {path}", { path: esc(dashPath(tv, c)) })}</button>`}
+              : `${from.length ? `<label>${t("Start from")}<select name="from"><option value="">${t("An empty dashboard")}</option>${
+                from.map((x) => `<option value="${esc(x.dashboard)}">${t("A copy of {name}", { name: esc(x.name) })}</option>`).join("")}</select></label>` : ""}
+              <button type="button" class="ghost create-call">${t("Create dashboard {path}", { path: esc(dashPath(tv, c)) })}</button>`}
           </div>
           ${c.dashboard && !mine ? `<p class="warn">${t("The dashboard /{path} does not exist: the TV would show an empty page. Create it, or pick another one.", { path: esc(c.dashboard) })}</p>` : ""}
           <p class="muted">${t("Called when the entity turns on (an alarm: triggered; an event or button: on every press), or by the action {action}.", { action: `<code>zenboard.call_dashboard</code> name: "${esc(c.name)}"` })}</p>
@@ -405,8 +409,8 @@ class ZenboardPanel extends HTMLElement {
     }
   }
 
-  // `i`: the Dashboard Call to create a dashboard for; none for the TV's own.
-  async _createDashboard(tv, i = null) {
+  // `i`: the Dashboard Call to create a dashboard for; none for the TV's own. `from`: a dashboard to copy.
+  async _createDashboard(tv, i = null, from = "") {
     const call = i == null ? null : tv.calls[i];
     const url_path = dashPath(tv, call);
     try {
@@ -417,7 +421,8 @@ class ZenboardPanel extends HTMLElement {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `${/^tv\b/i.test(tv.name) ? "" : "TV "}${tv.name}${call ? ` · ${call.name}` : ""}`,
           icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
-        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, !!call) });
+        const config = from ? await this._ws({ type: "lovelace/config", url_path: from }) : newDashboard(tv, !!call);
+        await this._ws({ type: "lovelace/config/save", url_path, config });
       }
       await this._ws({ type: "zenboard/update", tv: tv.id,
         ...(call ? { calls: tv.calls.map((x, j) => (j === i ? { ...x, dashboard: url_path } : x)) } : { dashboard: url_path }) });
