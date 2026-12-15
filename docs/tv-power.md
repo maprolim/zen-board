@@ -9,7 +9,7 @@ integrations are not needed.
 | State | `GET http://<tv>:8001/api/v2/`, every 10 s: on when it answers with `PowerState` `on` (or no `PowerState`). No answer, or `standby`, is off |
 | Turn on | Wake-on-LAN magic packet to every MAC the TV has (cable and Wi-Fi), to the broadcast address of each HA network, every 3 s until the TV answers (up to 60 s) |
 | Turn off | `KEY_POWER` over the remote channel (`wss://<tv>:8002/api/v2/channels/samsung.remote.control`), only when the TV is on (the key toggles) |
-| Remote keys, open the app | the same channel (`zenboard/key`; `ed.apps.launch` for the doorbell) |
+| Remote keys, open the app | the same channel (`remote.send_command`, see [remote.md](remote.md); `ed.apps.launch` for the doorbell) |
 
 ## What Zen Board learns, and when
 

@@ -101,6 +101,8 @@ export default {
   "Volume up": "Aumentar o volume",
   "Volume down": "Diminuir o volume",
   "Mute": "Mudo",
+  "Play / pause": "Reproduzir / pausar",
+  "Guide": "Guia",
   "Channel up": "Canal +",
   "Channel down": "Canal −",
   "Up": "Para cima",
