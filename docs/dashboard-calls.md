@@ -5,6 +5,8 @@ rings, the mailbox opens, the perimeter alarm goes off, or an automation, a scri
 Set them per TV in the Zen Board tab, under **Dashboard Calls** (pt-BR: **Chamar Painel**). Zen Board turns the TV
 on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no media player or other integration.
 
+![The Dashboard Calls tab](img/panel-calls.png)
+
 | Setting | Meaning |
 | --- | --- |
 | Name | unique per TV (case ignored); the action finds it by this name, e.g. `Mailbox`. Edit it and press **Save** to rename; actions that use the old name must switch to the new one, and the dashboard keeps its path |
