@@ -11,6 +11,7 @@ import pytest
 pytest.importorskip("pytest_homeassistant_custom_component")
 
 from homeassistant import config_entries  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 from homeassistant.setup import async_setup_component  # noqa: E402
 
 
@@ -315,13 +316,21 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
     await hass.services.async_call("switch", "turn_on", {"entity_id": power}, blocking=True)
     assert fake_tv.wakes == 1 and hass.states.get(power).state == "on"
 
-    await admin.send_json({"id": 3, "type": "zenboard/key", "tv": tv_id, "key": "KEY_VOLUP"})
-    assert (await admin.receive_json())["success"] and fake_tv.sent[-1] == key_message("KEY_VOLUP")
-    await admin.send_json({"id": 4, "type": "zenboard/key", "tv": tv_id, "key": "volume up"})
-    assert not (await admin.receive_json())["success"]
+    await admin.send_json({"id": 3, "type": "zenboard/tvs"})
+    remote = (await admin.receive_json())["result"][0]["remote"]
+    assert remote == f"remote.{tv_id}_remote"
+    send = lambda command, **kw: hass.services.async_call(  # noqa: E731
+        "remote", "send_command", {"entity_id": remote, "command": command, **kw}, blocking=True)
+    await send("KEY_VOLUP")
+    assert fake_tv.sent[-1] == key_message("KEY_VOLUP")
+    await send(["play_back", "1"], num_repeats=2, delay_secs=0)  # bare names work; the list is one press each repeat
+    assert fake_tv.sent[-2:] == [key_message("KEY_PLAY_BACK"), key_message("KEY_1")]
+    with pytest.raises(ValueError):
+        await send("volume up!")
     fake_tv.refuse = True
-    await admin.send_json({"id": 5, "type": "zenboard/key", "tv": tv_id, "key": "KEY_MUTE"})
-    assert (await admin.receive_json())["error"]["code"] == "unreachable" and "token" not in zb_tv(hass, tv_id)
+    with pytest.raises(HomeAssistantError):
+        await send("KEY_MUTE")
+    assert "token" not in zb_tv(hass, tv_id)
     fake_tv.refuse = False
 
     fake_tv.drops, sent = 1, len(fake_tv.sent)

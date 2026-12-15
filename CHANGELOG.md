@@ -3,6 +3,12 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
+## Unreleased
+
+- **Remote entity**: each TV gets `remote.<tv>_remote`; `remote.send_command` presses Samsung keys from any automation,
+  script or dashboard (the Zen Board tab uses it too). See [docs/remote.md](docs/remote.md).
+- **Remote tab**: new layout with play/pause, guide and a numeric keypad.
+
 ## 0.4.1
 
 - **Zen Board tab**: the title shows the installed version.

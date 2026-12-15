@@ -1,5 +1,9 @@
 // Pure parts of the TV block's remote (the tab draws them; the integration sends the keys to the TV).
 
+const PLAY_PAUSE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3,5V19L11,12M13,19H16V5H13M18,19H21V5H18"/></svg>'; // mdi play-pause
+/** The keypad, in the order it is drawn: 1-9, then 0 alone. */
+export const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+
 /** The remote buttons: id, label (a UI text, translated by the tab), glyph, and the Samsung remote key (`zenboard/key`). */
 export const BUTTONS = [
   { id: "vol_up", label: "Volume up", glyph: "+", key: "KEY_VOLUP" },
@@ -14,6 +18,9 @@ export const BUTTONS = [
   { id: "down", label: "Down", glyph: "▼", key: "KEY_DOWN" },
   { id: "back", label: "Back", glyph: "↩", key: "KEY_RETURN" },
   { id: "home", label: "Home", glyph: "⌂", key: "KEY_HOME" },
+  { id: "play_pause", label: "Play / pause", glyph: PLAY_PAUSE, key: "KEY_PLAY_BACK" },
+  { id: "guide", label: "Guide", glyph: "guide", key: "KEY_GUIDE" },
+  ...DIGITS.map((d) => ({ id: `num_${d}`, label: `Number ${d}`, glyph: String(d), key: `KEY_${d}` })),
 ];
 
 /** The tabs of a TV block (labels are UI texts, translated by the panel). */

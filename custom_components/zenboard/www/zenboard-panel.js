@@ -23,6 +23,7 @@ const btn = (id) => {
   const b = BUTTONS.find((x) => x.id === id);
   return `<button type="button" class="ghost" data-btn="${id}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
 };
+const grid = (ids, cls = "") => `<div class="dpad ${cls}">${ids.map((id) => (id ? btn(id) : "<span></span>")).join("")}</div>`;
 const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
 const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
 
@@ -123,7 +124,7 @@ class ZenboardPanel extends HTMLElement {
         .tabs button { background: transparent; color: var(--secondary-text-color); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
         .tabs button[aria-selected=true] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         [role=tabpanel][hidden] { display: none; }
-        .pad { display: flex; gap: 14px; align-items: center; width: fit-content; padding: 10px 14px; border-radius: 20px;
+        .pad { display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
                background: var(--secondary-background-color); }
         .pad.off { opacity: .35; }
         .pad button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
@@ -131,6 +132,11 @@ class ZenboardPanel extends HTMLElement {
         .dpad { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
         .dpad button[data-btn=ok] { border-radius: 50%; width: 44px; height: 44px; justify-self: center;
                                     background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 15px; }
+        .side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+        .side > button { width: 44px; height: 28px; font-size: 11px; }
+        .side > button[data-btn=mute] { font-size: 14px; }
+        .dpad button[data-btn=play_pause] { height: 30px; align-self: center; }
+        .dpad.keys { margin-top: 28px; }
         .rocker { display: flex; flex-direction: column; align-items: center; width: 44px; border-radius: 22px;
                   background: var(--card-background-color); border: 1px solid var(--divider-color); }
         .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
@@ -206,7 +212,7 @@ class ZenboardPanel extends HTMLElement {
       if (id === "power") {
         const on = this._hass.states[tv.power]?.state === "on";
         await this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: tv.power });
-      } else if (key) await this._ws({ type: "zenboard/key", tv: tv.id, key });
+      } else if (key) await this._hass.callService("remote", "send_command", { entity_id: tv.remote, command: key });
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
@@ -258,9 +264,12 @@ class ZenboardPanel extends HTMLElement {
         </div>
         <div role="tabpanel" data-panel="remote" ${tab === "remote" ? "" : "hidden"}>
           <div class="pad off">
-            ${rocker("vol_up", "vol_down", "VOL")}
-            <div class="dpad">${["home", "up", "back", "left", "ok", "right", "mute", "down"].map(btn).join("")}</div>
-            ${rocker("ch_up", "ch_down", "CH")}
+            <div class="side">${rocker("vol_up", "vol_down", "VOL")}${btn("mute")}</div>
+            <div class="mid">
+              ${grid(["", "up", "", "left", "ok", "right", "", "down", "", "back", "home", "play_pause"])}
+              ${grid(["num_1", "num_2", "num_3", "num_4", "num_5", "num_6", "num_7", "num_8", "num_9", "", "num_0"], "keys")}
+            </div>
+            <div class="side">${rocker("ch_up", "ch_down", "CH")}${btn("guide")}</div>
           </div>
           <p class="muted remote-hint"></p>
         </div>
