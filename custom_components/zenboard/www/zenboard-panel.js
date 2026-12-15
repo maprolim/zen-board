@@ -118,7 +118,7 @@ class ZenboardPanel extends HTMLElement {
         /* TV block: header (name, state, power), tabs, tab panels. Power: yellow on, blue off; the remote is dimmed while off. */
         .head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
         .head h2 { margin: 0; }
-        .pwr { padding: 0; font-size: 22px; line-height: 1; border-radius: 50%; width: 48px; height: 48px; flex: none; color: #fff; background: #1e88e5; }
+        .pwr { padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; width: 48px; height: 48px; flex: none; color: #fff; background: #1e88e5; }
         .pwr.on { background: #f5b800; color: #000; }
         .tabs { display: flex; gap: 4px; margin: 12px 0; border-bottom: 1px solid var(--divider-color); }
         .tabs button { background: transparent; color: var(--secondary-text-color); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
@@ -135,8 +135,7 @@ class ZenboardPanel extends HTMLElement {
         .side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
         .side > button { width: 44px; height: 28px; font-size: 11px; }
         .side > button[data-btn=mute] { font-size: 14px; }
-        .dpad button[data-btn=play_pause] { height: 30px; align-self: center; }
-        .dpad.keys { margin-top: 28px; }
+        .dpad.keys { margin-top: 14px; }
         .rocker { display: flex; flex-direction: column; align-items: center; width: 44px; border-radius: 22px;
                   background: var(--card-background-color); border: 1px solid var(--divider-color); }
         .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
@@ -229,7 +228,7 @@ class ZenboardPanel extends HTMLElement {
         <div class="head"><h2>${esc(tv.name)} <span class="muted">(${esc(tv.id)})</span>
           <span class="status ${tv.connected ? "on" : ""}">${tv.connected ? t("connected") : t("not connected")}</span>
           <ha-svg-icon class="link" path="${LINK[tv.profile.link]?.path || LINK.unknown.path}" title="${esc(t(LINK[tv.profile.link]?.text || LINK.unknown.text))}"></ha-svg-icon></h2>
-          <button type="button" class="pwr" data-btn="power" hidden>⏻</button></div>
+          <button type="button" class="pwr" data-btn="power" hidden><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13"/></svg></button></div>
         <div class="tabs" role="tablist">${TABS.map(({ id, label }) =>
           `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}">${t(label)}</button>`).join("")}</div>
         <div role="tabpanel" data-panel="settings" ${tab === "settings" ? "" : "hidden"}>
