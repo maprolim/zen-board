@@ -314,6 +314,7 @@ class ZenboardPanel extends HTMLElement {
             ${c.dashboard && mine ? `<a href="/${esc(c.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design this dashboard")}</button></a>`
               : `<button type="button" class="ghost create-call">${t("Create dashboard {path}", { path: esc(dashPath(tv, c)) })}</button>`}
           </div>
+          ${c.dashboard && !mine ? `<p class="warn">${t("The dashboard /{path} does not exist: the TV would show an empty page. Create it, or pick another one.", { path: esc(c.dashboard) })}</p>` : ""}
           <p class="muted">${t("Called when the entity turns on (an alarm: triggered; an event or button: on every press), or by the action {action}.", { action: `<code>zenboard.call_dashboard</code> name: "${esc(c.name)}"` })}</p>
           <label class="check"><input type="checkbox" name="when_off" ${c.when_off ? "checked" : ""}>${t("If the TV is off: turn it on and show the dashboard")}</label>
           <div class="row">
@@ -414,7 +415,7 @@ class ZenboardPanel extends HTMLElement {
         if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
-        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}${call ? ` · ${call.name}` : ""}`,
+        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `${/^tv\b/i.test(tv.name) ? "" : "TV "}${tv.name}${call ? ` · ${call.name}` : ""}`,
           icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
         await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, !!call) });
       }
@@ -444,7 +445,7 @@ class ZenboardPanel extends HTMLElement {
 
   async _warnings(tv) {
     if (!tv.dashboard) return;
-    const box = this.querySelector(`[data-tv="${tv.id}"] .warn`);
+    const box = this.querySelector(`[data-tv="${tv.id}"] div.warn`);
     try {
       const cfg = await this._ws({ type: "lovelace/config", url_path: tv.dashboard });
       const lost = lostViews(cfg);

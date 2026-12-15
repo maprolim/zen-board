@@ -79,6 +79,7 @@ export default {
   "If another one is called while one is on screen, the newest one takes over: its dashboard and its countdown.": "Se outro for chamado enquanto um está na tela, o mais recente assume: o dashboard e a contagem dele.",
   "e.g. Mailbox": "ex.: Caixa de encomendas",
   "Add dashboard call": "Adicionar painel",
+  "The dashboard /{path} does not exist: the TV would show an empty page. Create it, or pick another one.": "O dashboard /{path} não existe: a TV mostraria uma página vazia. Crie-o ou escolha outro.",
   "on screen now": "na tela agora",
   "Entity (optional)": "Entidade (opcional)",
   "Design this dashboard": "Desenhar este dashboard",
