@@ -124,6 +124,13 @@ class ZenBoard:
             tv.update(ips=new_ips, macs=new_macs)
             self.save()
 
+    def known_macs(self, tv_id: str) -> list[str]:
+        """MACs other integrations already know for the TV's address: a TV linked before Zen Board kept them."""
+        ips = set(self.ips(tv_id))
+        entries = {e.entry_id for e in self.hass.config_entries.async_entries() if e.data.get("host") in ips}
+        return [mac for d in dr.async_get(self.hass).devices.values() if entries & d.config_entries
+                for kind, mac in d.connections if kind == dr.CONNECTION_NETWORK_MAC]
+
     async def device(self, tv_id: str) -> tuple[str, dict] | None:
         """The address that answers and the TV's REST info there; None when nothing answers (the TV is off)."""
         session = async_get_clientsession(self.hass)
@@ -142,6 +149,8 @@ class ZenBoard:
 
     async def wake(self, tv_id: str) -> None:
         """One Wake-on-LAN packet to every MAC the TV ever had."""
+        if not self.tvs[tv_id].get("macs"):
+            self.learn(tv_id, macs=self.known_macs(tv_id))
         macs = self.tvs[tv_id].get("macs") or []
         if not macs:
             _LOGGER.warning("Zen Board does not know the MAC of TV %s yet: turn it on once by hand with the app open", tv_id)

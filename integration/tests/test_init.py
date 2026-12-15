@@ -335,6 +335,18 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
     await tv.send_json({"id": 2, "type": "zenboard/net", "ip": "nope", "macs": []})
     assert not (await tv.receive_json())["success"]
 
+    # A TV linked before Zen Board kept MACs: another integration's device at its address gives them.
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.helpers import device_registry as dr
+
+    zb_tv(hass, tv_id)["macs"] = []
+    other = MockConfigEntry(domain="other", data={"host": "192.0.2.7"})
+    other.add_to_hass(hass)
+    dr.async_get(hass).async_get_or_create(config_entry_id=other.entry_id,
+                                           connections={(dr.CONNECTION_NETWORK_MAC, "00:11:22:33:44:77")})
+    assert hass.data["zenboard"].known_macs(tv_id) == ["00:11:22:33:44:77"]
+
     await admin.send_json({"id": 6, "type": "zenboard/unlink", "tv": tv_id})
     assert (await admin.receive_json())["success"]
     await hass.async_block_till_done()
