@@ -8,10 +8,6 @@ shows it live and you use it with the remote.
 
 ![A Home Assistant dashboard on a Samsung Q80R](docs/img/tv-dashboard.webp)
 
-| Link a TV from Home Assistant | Design its dashboard with the TV frame |
-|---|---|
-| ![The Zen Board tab in Home Assistant](docs/img/link-tab.png) | ![The editor with the TV frame](docs/img/editor.png) |
-
 ## What you get
 
 1. **A dashboard on the TV.** Your Home Assistant dashboard, drawn live on the TV, and driven with the TV remote. When the
@@ -20,7 +16,16 @@ shows it live and you use it with the remote.
    panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
    press the same keys with `remote.send_command` ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
 
-![The Remote tab of the Zen Board panel](docs/img/panel-remote.png)
+The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with three tabs:
+
+| Settings | Remote | Doorbell |
+|---|---|---|
+| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Doorbell tab: what the TV does when the bell rings](docs/img/panel-doorbell.png) |
+| Link the TV, set its screen, open the editor | Press the TV's keys from Home Assistant | Choose the doorbell entity and its dashboard |
+
+**Design** opens the TV's dashboard in Home Assistant's own editor, inside a frame of the TV's screen:
+
+![The editor with the TV frame](docs/img/editor.png)
 
 ## Supported TVs
 
@@ -28,8 +33,6 @@ shows it live and you use it with the remote.
 |---|---|
 | Samsung QN55Q80R (2019, Tizen 5.0, Chromium 63) | Tested |
 | Other Samsung Tizen TVs (2017 and later) | Untested: they should work, reports welcome |
-
-Needs Home Assistant OS or Supervised for the installer add-on, and Home Assistant 2026.10 or later.
 
 ## How it works
 
@@ -41,6 +44,31 @@ Needs Home Assistant OS or Supervised for the installer add-on, and Home Assista
 
 Each linked TV gets its own Home Assistant user (not admin, local network only). Unlinking deletes it.
 
+## Prerequisites
+
+Required:
+
+- [ ] **Home Assistant 2026.10 or later**, and [HACS](https://hacs.xyz) to install the integration.
+- [ ] **Home Assistant OS or Supervised** (64-bit: aarch64 or amd64) for the installer add-on. Without add-ons
+  (Container or Core) the TV app must be signed and installed by hand, see [Limits](#limits).
+- [ ] **A Samsung Tizen TV** from 2017 or later, see [Supported TVs](#supported-tvs).
+- [ ] **Home Assistant and the TV on the same local network.** The installer, the TV app and Wake-on-LAN all work over the LAN.
+- [ ] **Developer mode on the TV**, with Host PC IP set to your Home Assistant's IP (step 3 below).
+- [ ] **Samsung developer certificates**: a free Samsung account to sign in, or `.p12` files from Tizen Studio
+  ([addon/DOCS.md](addon/DOCS.md#4-certificates)).
+
+Only for some features:
+
+- [ ] **TV power-on and the doorbell wake-up**: **Settings > General > Network > Expert Settings > Power On with Mobile**
+  switched on in the TV ([docs/tv-power.md](docs/tv-power.md)). The TV is also asked to allow Home Assistant's remote
+  the first time ("Allow?").
+- [ ] **Doorbell**: a `binary_sensor`, `input_boolean` or `event` entity for the bell, and a dashboard with your cameras
+  ([docs/doorbell.md](docs/doorbell.md)).
+- [ ] **Smooth camera video**: the Frigate add-on and its Home Assistant integration, with go2rtc streams
+  ([docs/camera-video.md](docs/camera-video.md)). Without Frigate the cameras still work, as slower MJPEG.
+
+The Samsung TV and Wake-on-LAN integrations are not needed.
+
 ## Install
 
 1. **Integration.** In HACS, ⋮ → **Custom repositories**, add `https://github.com/maprolim/zen-board` as
@@ -50,9 +78,15 @@ Each linked TV gets its own Home Assistant user (not admin, local network only).
    install **Zen Board Installer** and start it.
 3. **TV developer mode.** On the TV open **Apps → ⚙ Settings** (top right), type FAST **1 2 3 4 5** with the remote, turn
    **Developer mode** on and set **Host PC IP** to your Home Assistant host's IP. Restart the TV completely (unplug it for 30 seconds).
-4. **Certificates.** In the installer, check the TV, then either **Sign in to Samsung** (a free Samsung account; the
-   installer shows a one-line command to run on the computer with your browser) or **Import .p12 files** from Tizen
-   Studio. Details: [addon/DOCS.md](addon/DOCS.md).
+4. **Certificates.** The TV only runs apps signed with Samsung developer certificates. In the installer:
+   1. Press **Search the network** (or **Add by IP**), then **Check** on the TV.
+   2. Press **Sign in to Samsung**. The installer shows a one-line command.
+   3. Run it on the computer where you use your browser (PowerShell on Windows, a terminal on macOS or Linux).
+   4. Your browser opens Samsung's page: sign in with a free Samsung account (create one if needed).
+   5. The installer receives the certificates and shows them as ready. They last about a year.
+
+   Already have `author.p12` and `distributor.p12` from Tizen Studio? Use **Import .p12 files** instead.
+   Details and fixes: [addon/DOCS.md](addon/DOCS.md#4-certificates).
 5. **Install** the app on the TV from the installer. It opens and shows a code.
 6. **Link.** In the Zen Board tab, **Link a TV** and type the code.
 7. **Design.** **Design dashboard** opens the TV's dashboard in Home Assistant's editor, framed like the TV's screen.
