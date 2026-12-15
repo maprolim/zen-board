@@ -55,7 +55,9 @@ class Power(SwitchEntity):
 
     async def async_turn_on(self, **kwargs) -> None:
         self._attr_is_on = await self.zb.turn_on(self.tv_id)
+        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs) -> None:
         if await self.zb.turn_off(self.tv_id):
             self._attr_is_on = False  # it answers "standby" for a few seconds, then nothing
+            self.async_write_ha_state()
