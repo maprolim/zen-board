@@ -333,20 +333,21 @@ async function loadRelease() {
   renderTvs();
 }
 
-// navigator.clipboard only exists on https or localhost pages; Home Assistant is often opened over plain http.
+// The installer runs in an iframe, often over plain http: the Clipboard API may be missing or refused there,
+// so copy with a selected textarea first (synchronous, inside the click) and the API only as a fallback.
 function copyText(text) {
-  if (window.isSecureContext && navigator.clipboard) {
-    navigator.clipboard.writeText(text).catch(() => {});
-    return true;
-  }
   const area = document.createElement("textarea");
   area.value = text;
   area.style.cssText = "position:fixed;opacity:0";
   document.body.append(area);
   area.select();
   let ok = false;
-  try { ok = document.execCommand("copy"); } catch { /* shown as not copied */ }
+  try { ok = document.execCommand("copy"); } catch { /* try the API */ }
   area.remove();
+  if (!ok && window.isSecureContext && navigator.clipboard) {
+    navigator.clipboard.writeText(text).catch(() => {});
+    ok = true;
+  }
   return ok;
 }
 
