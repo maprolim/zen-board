@@ -5,6 +5,8 @@ rings, the mailbox opens, the perimeter alarm goes off, or an automation, a scri
 Set them per TV in the Zen Board tab, under **Dashboard Calls** (pt-BR: **Chamar Painel**). Zen Board turns the TV
 on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no media player or other integration.
 
+![The Dashboard Calls tab](img/panel-calls.png)
+
 | Setting | Meaning |
 | --- | --- |
 | Name | unique per TV (case ignored); the action finds it by this name, e.g. `Mailbox`. Edit it and press **Save** to rename; actions that use the old name must switch to the new one, and the dashboard keeps its path |
@@ -29,6 +31,8 @@ A Dashboard Call is called in either way, whichever comes first:
 
 The dashboard the tab creates starts with a **Main dashboard** button (a `navigate` button card), so the first key press
 lands on it and OK opens the TV's own dashboard. Dashboards you made earlier do not get it: add the button yourself.
+When another Dashboard Call of the TV already has a dashboard, **Start from** can make the new one a copy of it
+(cameras, button and all) instead of an empty one.
 
 "Call now" runs the same flow with the saved settings, to test without the real trigger.
 

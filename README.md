@@ -19,10 +19,10 @@ shows it live and you use it with the remote.
 
 The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with three tabs:
 
-| Settings | Remote | Doorbell |
+| Settings | Remote | Dashboard Calls |
 |---|---|---|
-| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Doorbell tab: what the TV does when the bell rings](docs/img/panel-doorbell.png) |
-| Link the TV, set its screen, open the editor | Press the TV's keys from Home Assistant | Choose the doorbell entity and its dashboard |
+| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Dashboard Calls tab: what the TV shows when something happens](docs/img/panel-calls.png) |
+| Link the TV, set its screen, open the editor | Press the TV's keys from Home Assistant | Show a dashboard on the TV when the doorbell rings, the mailbox opens or an automation calls it |
 
 **Design** opens the TV's dashboard in Home Assistant's own editor, inside a frame of the TV's screen:
 
