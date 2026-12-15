@@ -29,8 +29,6 @@ shows it live and you use it with the remote.
 | Samsung QN55Q80R (2019, Tizen 5.0, Chromium 63) | Tested |
 | Other Samsung Tizen TVs (2017 and later) | Untested: they should work, reports welcome |
 
-Needs Home Assistant OS or Supervised for the installer add-on, and Home Assistant 2026.10 or later.
-
 ## How it works
 
 | Piece | What it does |
@@ -40,6 +38,31 @@ Needs Home Assistant OS or Supervised for the installer add-on, and Home Assista
 | **Installer add-on** (`addon/`) | Signs the TV app with your own Samsung developer certificates and installs or updates it over the TV's developer connection. It stops itself when idle. |
 
 Each linked TV gets its own Home Assistant user (not admin, local network only). Unlinking deletes it.
+
+## Prerequisites
+
+Required:
+
+- [ ] **Home Assistant 2026.10 or later**, and [HACS](https://hacs.xyz) to install the integration.
+- [ ] **Home Assistant OS or Supervised** (64-bit: aarch64 or amd64) for the installer add-on. Without add-ons
+  (Container or Core) the TV app must be signed and installed by hand, see [Limits](#limits).
+- [ ] **A Samsung Tizen TV** from 2017 or later, see [Supported TVs](#supported-tvs).
+- [ ] **Home Assistant and the TV on the same local network.** The installer, the TV app and Wake-on-LAN all work over the LAN.
+- [ ] **Developer mode on the TV**, with Host PC IP set to your Home Assistant's IP (step 3 below).
+- [ ] **Samsung developer certificates**: a free Samsung account to sign in, or `.p12` files from Tizen Studio
+  ([addon/DOCS.md](addon/DOCS.md#4-certificates)).
+
+Only for some features:
+
+- [ ] **TV power-on and the doorbell wake-up**: **Settings > General > Network > Expert Settings > Power On with Mobile**
+  switched on in the TV ([docs/tv-power.md](docs/tv-power.md)). The TV is also asked to allow Home Assistant's remote
+  the first time ("Allow?").
+- [ ] **Doorbell**: a `binary_sensor`, `input_boolean` or `event` entity for the bell, and a dashboard with your cameras
+  ([docs/doorbell.md](docs/doorbell.md)).
+- [ ] **Smooth camera video**: the Frigate add-on and its Home Assistant integration, with go2rtc streams
+  ([docs/camera-video.md](docs/camera-video.md)). Without Frigate the cameras still work, as slower MJPEG.
+
+The Samsung TV and Wake-on-LAN integrations are not needed.
 
 ## Install
 
