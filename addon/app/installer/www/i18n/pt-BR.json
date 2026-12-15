@@ -1,6 +1,7 @@
 {
   "title": "Instalador do Zen Board",
   "loading": "Carregando...",
+  "intro": "O Zen Board mostra os seus painéis do Home Assistant na sua TV Samsung. Este add-on instala o app Zen Board na TV e o mantém atualizado: novas versões e renovação dos certificados de desenvolvedor da Samsung que o app precisa.",
   "tvs_title": "TVs",
   "discover": "Procurar na rede",
   "searching": "Procurando...",

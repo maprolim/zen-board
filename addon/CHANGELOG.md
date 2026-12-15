@@ -2,6 +2,7 @@
 
 ## 0.1.2
 
+- A short description of what the add-on does at the top of the page.
 - One row per TV, however many addresses it has had (for example cable and Wi-Fi). TVs are keyed by their
   DUID once checked; old entries of the same TV are merged on start, keeping the newest address and facts.
   The row shows the current address with "cable" or "Wi-Fi" and tries the other known addresses when the

@@ -1,5 +1,7 @@
 # Zen Board Installer
 
+Zen Board shows your Home Assistant dashboards on your Samsung TV. This add-on installs the Zen Board app on your TV and keeps it up to date: new versions, and renewing the Samsung developer certificates the app needs.
+
 Installs and updates the **Zen Board** app on Samsung Tizen TVs, over the network, from Home Assistant.
 It signs the app with your own Samsung developer certificates and installs it through the TV's developer
 connection (sdb). It needs Home Assistant OS or Supervised (add-ons).

@@ -4,6 +4,7 @@
 const EN = {
   title: "Zen Board Installer",
   loading: "Loading...",
+  intro: "Zen Board shows your Home Assistant dashboards on your Samsung TV. This add-on installs the Zen Board app on your TV and keeps it up to date: new versions, and renewing the Samsung developer certificates the app needs.",
   tvs_title: "TVs",
   discover: "Search the network",
   searching: "Searching...",
