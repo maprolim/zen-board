@@ -5,6 +5,10 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Zen Board tab**: the title shows the installed version.
+
+## 0.4.0
+
 - **Doorbell**: per TV, when an entity rings, the TV turns on and shows a chosen dashboard for X minutes (a key press
   keeps it on), or switches to it if already on (Back returns to the previous app). See [docs/doorbell.md](docs/doorbell.md).
 - **TV power**: each TV gets a **Power** switch that Zen Board runs by itself: the state from the TV's own API,
