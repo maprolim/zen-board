@@ -187,12 +187,13 @@ class ZenBoard:
 
     async def turn_off(self, tv_id: str) -> bool:
         """The remote's power key toggles: press it only when the TV is on. Returns once the TV says it is off."""
-        if not (await self.is_on(tv_id) and await self.remote(tv_id, [key_message("KEY_POWER")])):
-            return False
-        for _ in range(5):  # it may still answer "on" for a moment
-            await asyncio.sleep(WAKE_EVERY)
-            if not await self.is_on(tv_id):
-                break
+        for _ in range(2):  # the TV sometimes drops the key, e.g. right after leaving an app
+            if not (await self.is_on(tv_id) and await self.remote(tv_id, [key_message("KEY_POWER")])):
+                return False
+            for _ in range(5):  # it may still answer "on" for a moment
+                await asyncio.sleep(WAKE_EVERY)
+                if not await self.is_on(tv_id):
+                    return True
         return True
 
     async def remote(self, tv_id: str, messages: list[dict]) -> bool:

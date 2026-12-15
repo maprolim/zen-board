@@ -23,6 +23,7 @@ class FakeTV:
         self.wakes = 0
         self.wakes_it = False  # whether a Wake-on-LAN packet turns it on
         self.refuse = False
+        self.drops = 0  # power keys the TV ignores
 
     async def info(self, session, ip):
         return {"PowerState": "on", "wifiMac": "00:11:22:33:44:55", "ip": ip} if self.on else None
@@ -34,7 +35,7 @@ class FakeTV:
             raise samsung.Unauthorized
         self.sent += messages
         if {"KEY_POWER"} & {m["params"].get("DataOfCmd") for m in messages}:
-            self.on = False
+            self.on, self.drops = self.on and self.drops > 0, max(self.drops - 1, 0)
         return "tok"
 
     async def wake(self, zb, tv_id):
@@ -323,8 +324,9 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
     assert (await admin.receive_json())["error"]["code"] == "unreachable" and "token" not in zb_tv(hass, tv_id)
     fake_tv.refuse = False
 
+    fake_tv.drops, sent = 1, len(fake_tv.sent)
     await hass.services.async_call("switch", "turn_off", {"entity_id": power}, blocking=True)
-    assert fake_tv.sent[-1] == key_message("KEY_POWER") and hass.states.get(power).state == "off"
+    assert fake_tv.sent[sent:] == [key_message("KEY_POWER")] * 2 and hass.states.get(power).state == "off"
 
     # The TV app tells where it is and its MACs (a TV moves between Wi-Fi and cable).
     tv = await hass_ws_client(hass, access_token=token)
