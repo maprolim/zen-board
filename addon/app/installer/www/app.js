@@ -317,6 +317,7 @@ async function loadTvs(discover) {
 
 async function refreshStatus() {
   state.status = await api("api/status");
+  document.getElementById("ver").textContent = state.status.addon_version ? `v${state.status.addon_version}` : "";
   renderCerts();
   renderApp();
   renderTvs();
