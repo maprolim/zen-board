@@ -32,6 +32,11 @@
   dt { color: var(--muted); }
   dd { margin: 0; }
   .hidden { display: none; }
+  .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .working, .result { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--code); }
+  .result.ok { border-left: 4px solid var(--ok); } .result.bad { border-left: 4px solid var(--bad); }
+  .tv .row button:first-child:not(.flat):not(.danger) { font-weight: 500; }
 </style>
 </head>
 <body>

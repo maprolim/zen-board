@@ -119,3 +119,18 @@ async def test_list_tries_known_addresses_and_shows_one_row(client, monkeypatch)
     assert rows[0]["ips"] == ["10.0.0.5", "10.0.0.6"]
     assert (await client.delete("/api/tvs/10.0.0.6")).status == 200  # any known address forgets the TV
     assert inst.state["tvs"] == {}
+
+
+async def test_progress_follows_a_check_and_clears(client, monkeypatch):
+    inst = client.app[server.INST]
+    seen = []
+
+    async def probe(session, ip):
+        seen.append((await (await client.get("/api/tvs/10.0.0.5/progress")).json())["step"])
+        return tv.TvInfo(ip=ip)  # not reachable: the check fails
+
+    monkeypatch.setattr(tv, "probe", probe)
+    response = await client.post("/api/tvs/10.0.0.5/check")
+    assert (await response.json())["error"] == "tv_unreachable"
+    assert seen == ["probe"] and inst.steps == {}
+    assert (await (await client.get("/api/tvs/10.0.0.5/progress")).json()) == {"step": None}

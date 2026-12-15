@@ -8,6 +8,10 @@
   current one does not answer.
 - No "Install" or "Update" button when the installed version is the latest release: it says "Up to date"
   (Reinstall stays).
+- Clear progress and outcome for every action: a spinner and the current step ("Signing...", "Sending to the TV
+  and installing...") while it runs, then a result line that stays until the next action ("Installed 0.4.0 at
+  01:48" or the reason it failed). One main button per state (turn on the TV and Check, Check, Install, Update,
+  Sign in to Samsung), and a plain status per TV with its next step.
 
 ## 0.1.1
 

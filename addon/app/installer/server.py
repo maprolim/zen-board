@@ -42,6 +42,7 @@ class Installer:
         self.lock = asyncio.Lock()  # one sdb session at a time (sdbd takes one connection)
         self.last_activity = time.monotonic()
         self.busy = 0
+        self.steps: dict[str, str] = {}  # what each TV is doing now, for the UI ("read", "sign", "send")
         self.session: aiohttp.ClientSession | None = None
         key = data / "sdbkey.pem"
         if not key.exists():
@@ -258,13 +259,25 @@ async def ready_tv(inst: Installer, key: str) -> tv.TvInfo:
     return info
 
 
+@routes.get("/api/tvs/{ip}/progress")
+async def progress(request: web.Request) -> web.Response:
+    """What the running check or install is doing: `{step: "probe"|"read"|"sign"|"send"|null}`."""
+    return web.json_response({"step": request.app[INST].steps.get(request.match_info["ip"])})
+
+
 @routes.post("/api/tvs/{ip}/check")
 async def check_tv(request: web.Request) -> web.Response:
     """Read the DUID, Tizen version and installed Zen Board version over sdb."""
     inst: Installer = request.app[INST]
-    info = await ready_tv(inst, request.match_info["ip"])
-    async with inst.lock:
-        facts = await tv.inspect(info.ip, inst.sdb_key)
+    key = request.match_info["ip"]
+    inst.steps[key] = "probe"
+    try:
+        info = await ready_tv(inst, key)
+        inst.steps[key] = "read"
+        async with inst.lock:
+            facts = await tv.inspect(info.ip, inst.sdb_key)
+    finally:
+        inst.steps.pop(key, None)
     info.duid, info.tizen, info.installed_version = facts["duid"] or "", facts["tizen"] or "", facts["installed_version"]
     inst.remember(info.ip, name=info.name, model=info.model, duid=info.duid, tizen=info.tizen)["installed_version"] = info.installed_version
     inst.save_state()
@@ -276,18 +289,26 @@ async def install_tv(request: web.Request) -> web.Response:
     """Install or update the app. Body: {"source": "release"|"upload", "replace": bool, "launch": bool}."""
     inst: Installer = request.app[INST]
     body = await request.json() if request.can_read_body else {}
-    info = await ready_tv(inst, request.match_info["ip"])
-    ip = info.ip
-    wgt, version = await inst.package(str(body.get("source", "release")))
-    lines: list[str] = [f"Zen Board {version}"]
-    async with inst.lock:
-        try:
-            facts = await tv.install(ip, inst.sdb_key, wgt, inst.certs.load(), replace=bool(body.get("replace")), log=lines.append)
-        except InstallerError as err:
-            err.details["log"] = lines
-            raise
-        if body.get("launch", True):
-            await tv.launch(ip, inst.sdb_key)
+    key = request.match_info["ip"]
+    lines: list[str] = []
+    inst.steps[key] = "probe"
+    try:
+        info = await ready_tv(inst, key)
+        ip = info.ip
+        inst.steps[key] = "download"
+        wgt, version = await inst.package(str(body.get("source", "release")))
+        lines.append(f"Zen Board {version}")
+        async with inst.lock:
+            try:
+                facts = await tv.install(ip, inst.sdb_key, wgt, inst.certs.load(), replace=bool(body.get("replace")), log=lines.append, step=lambda name: inst.steps.__setitem__(key, name))
+            except InstallerError as err:
+                err.details["log"] = lines
+                raise
+            if body.get("launch", True):
+                inst.steps[key] = "launch"
+                await tv.launch(ip, inst.sdb_key)
+    finally:
+        inst.steps.pop(key, None)
     for line in lines:
         _LOGGER.info("%s: %s", ip, line)
     entry = inst.remember(ip, name=info.name, model=info.model, duid=facts["duid"], tizen=facts["tizen"], installed_at=datetime.now(UTC).isoformat())

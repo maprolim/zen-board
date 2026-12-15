@@ -82,6 +82,8 @@ a password-protected `.p12` copy. Treat backups and exports as secrets: they hol
 
 - **Install** downloads the latest Zen Board TV release from GitHub, signs it for the TV and installs it
   (a few seconds), then opens it on the TV.
+- While an action runs the TV shows a spinner and the step; afterwards a green or red result line stays until
+  the next action. Installing is one step on the TV, so there is no percentage.
 - **Up to date** replaces the install button when the TV already has the latest release (Reinstall stays).
 - **Update to x.y.z** appears when a newer release exists. The app keeps its link to Home Assistant.
 - **Reinstall** removes the app first. Use it when the TV refuses an update, e.g. the app was signed with
@@ -121,6 +123,7 @@ see `GET /addons` on the Supervisor) and waits for `GET /api/status` to answer.
 | `GET /api/tvs[?discover=1]` | Known TVs; with `discover=1`, also an SSDP search (3 s). Each TV (one per physical TV): `{id, ip, ips, link, name, model, reachable, developer_mode, developer_ip, host_ip, developer_ip_ok, duid, tizen, installed_version, covered}`. |
 | `POST /api/tvs` `{ip}` | Add a TV by IP (it must answer on port 8001). |
 | `DELETE /api/tvs/<ip>` | Forget a TV. `<ip>` here and in the next routes may be the TV's `id` (its DUID once checked, else its IP) or any address it has had. `link` is `"wired"`, `"wireless"` or empty; `ips` lists the known addresses, current first. |
+| `GET /api/tvs/<ip>/progress` | `{step}` of the running check or install (`probe`, `read`, `download`, `sign`, `send`, `launch`), else `null`. |
 | `POST /api/tvs/<ip>/check` | Read DUID, Tizen version and installed Zen Board version over sdb. |
 | `POST /api/tvs/<ip>/install` `{source?: "release"\|"upload", replace?: bool, launch?: bool}` | Sign and install. `replace` uninstalls first if the update is refused. Answers `{ok, version, log: [lines], tv}`. |
 | `POST /api/certs/signin` `{tvs?: [ip]}` | Start a Samsung sign-in for checked TVs. Answers `{code, status, duids, windows, unix}`: the helper commands. |
