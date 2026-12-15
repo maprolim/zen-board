@@ -333,6 +333,23 @@ async function loadRelease() {
   renderTvs();
 }
 
+// navigator.clipboard only exists on https or localhost pages; Home Assistant is often opened over plain http.
+function copyText(text) {
+  if (window.isSecureContext && navigator.clipboard) {
+    navigator.clipboard.writeText(text).catch(() => {});
+    return true;
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.cssText = "position:fixed;opacity:0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* shown as not copied */ }
+  area.remove();
+  return ok;
+}
+
 async function startSignin() {
   const box = $("#signin-box");
   box.className = "";
@@ -406,8 +423,7 @@ function wire() {
   $("#signin-box").addEventListener("click", (e) => {
     const id = e.target.dataset?.copy;
     if (!id) return;
-    navigator.clipboard?.writeText($("#" + id).textContent);
-    e.target.textContent = t("copied");
+    if (copyText($("#" + id).textContent)) e.target.textContent = t("copied");
   });
   $("#show-import").addEventListener("click", () => $("#import-box").classList.toggle("hidden"));
   $("#show-export").addEventListener("click", () => $("#export-box").classList.toggle("hidden"));
