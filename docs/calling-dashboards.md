@@ -7,7 +7,7 @@ on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no medi
 
 | Setting | Meaning |
 | --- | --- |
-| Name | unique per TV (case ignored); the action finds it by this name, e.g. `Mailbox` |
+| Name | unique per TV (case ignored); the action finds it by this name, e.g. `Mailbox`. Edit it and press **Save** to rename; actions that use the old name must switch to the new one, and the dashboard keeps its path |
 | Entity (optional) | what calls it, watched by the integration (see below). Leave it empty to call it only by the action |
 | Dashboard | a normal Zen Board TV dashboard (the tab can create one); put the cameras on it |
 | If the TV is off | case A: turn the TV on (Wake-on-LAN, repeated until the TV answers), open Zen Board on the dashboard, turn the TV off after **Turn it off again after (minutes)** |

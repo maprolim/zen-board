@@ -584,7 +584,11 @@ async def ws_update(hass, connection, msg):
         return
     try:
         if "calls" in msg:
+            old = [c["name"] for c in tv.get("calls") or []]
             tv["calls"] = clean_calls(msg["calls"])
+            # A rename keeps its place in the list, so the call on screen keeps its "on screen now" badge.
+            if (show := zb.show.get(msg["tv"])) and show["name"] in old and len(old) == len(tv["calls"]):
+                show["name"] = tv["calls"][old.index(show["name"])]["name"]
     except ValueError as err:
         connection.send_error(msg["id"], "invalid", str(err))
         return

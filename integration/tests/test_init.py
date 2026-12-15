@@ -457,6 +457,22 @@ async def test_newest_call_wins_and_the_action(hass, hass_client_no_auth, hass_w
         await hass.services.async_call("zenboard", "call_dashboard", {"name": "Nope"}, blocking=True)
 
 
+async def test_rename_keeps_the_call_on_screen(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    """Renaming the call on screen moves its "on screen now" badge to the new name."""
+    import custom_components.zenboard as zenboard
+
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
+    zb, tv_id, _ = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    await zb.call(tv_id, "Mailbox")
+    calls = [dict(c) for c in zb.tvs[tv_id]["calls"]]
+    calls[1]["name"] = "Parcel box"
+    admin = await hass_ws_client(hass)
+    await admin.send_json({"id": 1, "type": "zenboard/update", "tv": tv_id, "calls": calls})
+    assert (await admin.receive_json())["success"]
+    assert zb.show[tv_id]["name"] == "Parcel box"
+    assert zb.public(tv_id)["showing"] == "Parcel box"
+
+
 async def test_doorbell_of_0_5_0_becomes_a_calling_dashboard(hass, hass_storage):
     """An upgrade keeps the one doorbell of 0.5.0 working, as the Calling Dashboard "Doorbell"."""
     door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-den-doorbell", "minutes": 4,

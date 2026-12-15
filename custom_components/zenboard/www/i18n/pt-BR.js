@@ -94,6 +94,8 @@ export default {
   "Remove": "Remover",
   "Remove \"{name}\"? Its dashboard stays.": "Remover \"{name}\"? O dashboard dele continua existindo.",
   "\"{name}\" saved.": "\"{name}\" salvo.",
+  "\"{old}\" renamed to \"{name}\". Automations and voice commands that call it by name need the new name.": "\"{old}\" agora se chama \"{name}\". Automações e comandos de voz que o chamam pelo nome precisam do nome novo.",
+  "Change it and press Save to rename": "Mude e aperte Salvar para renomear",
   "\"{name}\" added. Choose what calls it and its dashboard.": "\"{name}\" adicionado. Escolha o que chama e o dashboard.",
   "\"{name}\" removed.": "\"{name}\" removido.",
   "\"{call}\" called on \"{name}\" (with the saved settings).": "\"{call}\" chamado em \"{name}\" (com as configurações salvas).",

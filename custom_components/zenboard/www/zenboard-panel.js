@@ -304,7 +304,7 @@ class ZenboardPanel extends HTMLElement {
         <form class="call step" data-i="${i}">
           <h3>${esc(c.name)}${tv.showing === c.name ? ` <span class="status on">${t("on screen now")}</span>` : ""}</h3>
           <div class="row">
-            <label>${t("Name")}<input name="name" required maxlength="40" value="${esc(c.name)}" style="width:10em"></label>
+            <label title="${t("Change it and press Save to rename")}">${t("Name")}<input name="name" required maxlength="40" value="${esc(c.name)}" style="width:10em"></label>
             <label>${t("Entity (optional)")}<input name="entity" list="call-entities-${esc(tv.id)}" value="${esc(c.entity)}"
               placeholder="binary_sensor.mailbox" style="width:16em"></label>
             <label>${t("Dashboard")}<select name="dashboard"><option value="">—</option>${
@@ -346,7 +346,9 @@ class ZenboardPanel extends HTMLElement {
     const f = new FormData(ev.target);
     const c = { name: f.get("name").trim(), entity: f.get("entity").trim(), dashboard: f.get("dashboard"),
       minutes: Number(f.get("minutes")), when_off: !!f.get("when_off"), when_on: !!f.get("when_on") };
-    this._saveCalls(tv, tv.calls.map((x, j) => (j === i ? c : x)), t('"{name}" saved.', { name: c.name }));
+    const old = tv.calls[i].name;
+    this._saveCalls(tv, tv.calls.map((x, j) => (j === i ? c : x)), old === c.name ? t('"{name}" saved.', { name: c.name })
+      : t('"{old}" renamed to "{name}". Automations and voice commands that call it by name need the new name.', { old, name: c.name }));
   }
 
   _addCall(ev, tv) {
