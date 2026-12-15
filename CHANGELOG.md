@@ -3,7 +3,7 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
-## Unreleased
+## 0.4.1
 
 - **Zen Board tab**: the title shows the installed version.
 
