@@ -8,10 +8,6 @@ shows it live and you use it with the remote.
 
 ![A Home Assistant dashboard on a Samsung Q80R](docs/img/tv-dashboard.webp)
 
-| Link a TV from Home Assistant | Design its dashboard with the TV frame |
-|---|---|
-| ![The Zen Board tab in Home Assistant](docs/img/link-tab.png) | ![The editor with the TV frame](docs/img/editor.png) |
-
 ## What you get
 
 1. **A dashboard on the TV.** Your Home Assistant dashboard, drawn live on the TV, and driven with the TV remote. When the
@@ -20,7 +16,16 @@ shows it live and you use it with the remote.
    panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
    press the same keys with `remote.send_command` ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
 
-![The Remote tab of the Zen Board panel](docs/img/panel-remote.png)
+The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with three tabs:
+
+| Settings | Remote | Doorbell |
+|---|---|---|
+| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Doorbell tab: what the TV does when the bell rings](docs/img/panel-doorbell.png) |
+| Link the TV, set its screen, open the editor | Press the TV's keys from Home Assistant | Choose the doorbell entity and its dashboard |
+
+**Design** opens the TV's dashboard in Home Assistant's own editor, inside a frame of the TV's screen:
+
+![The editor with the TV frame](docs/img/editor.png)
 
 ## Supported TVs
 
