@@ -185,19 +185,25 @@ def clean_overrides(raw: dict) -> dict:
     return out
 
 
-DOORBELL_DEFAULT = {"entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
-DOORBELL_DOMAINS = ("binary_sensor", "event", "input_boolean")
+CALL_DEFAULT = {"name": "", "entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}
+# Entity domains a Dashboard Call can watch; see `called` for which change calls it.
+CALL_DOMAINS = ("alarm_control_panel", "binary_sensor", "event", "input_boolean", "input_button")
+MAX_CALLS = 16
 
 
-def clean_doorbell(raw) -> dict:
-    """What the user sets in the tab: the doorbell entity and dashboard, the two cases.
-    A `player` from tabs before 0.4.0 is dropped: Zen Board drives the TV itself now."""
+def clean_call(raw) -> dict:
+    """One Dashboard Call as the user sets it in the tab. The entity is optional: without one,
+    only the `zenboard.call_dashboard` action calls it. A `player` from tabs before 0.4.0 is dropped."""
     if not isinstance(raw, dict):
-        raise ValueError("doorbell is not an object")
-    out = dict(DOORBELL_DEFAULT)
+        raise ValueError("dashboard call is not an object")
+    out = dict(CALL_DEFAULT)
+    v = raw.get("name", "")
+    if not isinstance(v, str) or not 1 <= len(v.strip()) <= 40:
+        raise ValueError("name must be 1 to 40 characters")
+    out["name"] = v.strip()
     v = raw.get("entity", "")
-    if v and (not isinstance(v, str) or v.split(".")[0] not in DOORBELL_DOMAINS):
-        raise ValueError(f"entity must be a {'/'.join(DOORBELL_DOMAINS)} entity")
+    if v and (not isinstance(v, str) or v.split(".")[0] not in CALL_DOMAINS):
+        raise ValueError(f"entity must be a {'/'.join(CALL_DOMAINS)} entity")
     out["entity"] = v or ""
     v = raw.get("dashboard", "")
     if v and not (isinstance(v, str) and re.fullmatch(r"[a-z0-9_-]{1,64}", v)):
@@ -211,11 +217,42 @@ def clean_doorbell(raw) -> dict:
     return out
 
 
-def rang(old: str | None, new: str | None, domain: str) -> bool:
-    """Did this state change ring the doorbell? An event entity rings on every new event, the rest on turning on."""
+def clean_calls(raw) -> list[dict]:
+    """The TV's list of Dashboard Calls; names are unique per TV (the action calls them by name)."""
+    if not isinstance(raw, list) or len(raw) > MAX_CALLS:
+        raise ValueError(f"calls must be a list of up to {MAX_CALLS}")
+    out = [clean_call(c) for c in raw]
+    names = [c["name"].casefold() for c in out]
+    if len(set(names)) != len(names):
+        raise ValueError("two dashboard calls have the same name")
+    return out
+
+
+def migrate_doorbell(tv: dict) -> bool:
+    """0.5.0 kept one `doorbell` per TV: it becomes the Dashboard Call "Doorbell". True if the TV changed."""
+    if "doorbell" not in tv:
+        return False
+    old = tv.pop("doorbell") or {}
+    # A downgrade to 0.5.0 keeps `calls`: its doorbell replaces the "Doorbell" there instead of doubling it.
+    calls = [c for c in tv.get("calls") or [] if c["name"].casefold() != "doorbell"]
+    if old.get("entity") or old.get("dashboard"):
+        calls.insert(0, clean_call({**old, "name": "Doorbell"}))
+    tv["calls"] = calls
+    return True
+
+
+def find_call(tv: dict, name: str) -> dict | None:
+    return next((c for c in tv.get("calls") or [] if c["name"].casefold() == str(name).strip().casefold()), None)
+
+
+def called(old: str | None, new: str | None, domain: str) -> bool:
+    """Did this state change call the dashboard? An event or input_button calls on every new event (its state is a
+    time), an alarm panel on turning `triggered`, the rest on turning `on`."""
     if new in (None, "unavailable", "unknown") or new == old:
         return False
-    return True if domain == "event" else new == "on"
+    if domain in ("event", "input_button"):
+        return True
+    return new == ("triggered" if domain == "alarm_control_panel" else "on")
 
 
 def clean_mac(v) -> str | None:

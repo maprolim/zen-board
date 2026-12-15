@@ -25,9 +25,13 @@ const btn = (id) => {
 };
 const grid = (ids, cls = "") => `<div class="dpad ${cls}">${ids.map((id) => (id ? btn(id) : "<span></span>")).join("")}</div>`;
 const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
-const dashPath = (tv, door) => `zenboard-${tv.id.replace(/_/g, "-")}${door ? "-doorbell" : ""}`;
+// A Dashboard Call's path ends in its name: the "Doorbell" of 0.5.0 keeps its zenboard-<tv>-doorbell.
+const slug = (name) => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
+const dashPath = (tv, call) => `zenboard-${tv.id.replace(/_/g, "-")}${call ? `-${slug(call.name) || "call"}` : ""}`;
+// Entity domains a Dashboard Call can watch (logic.CALL_DOMAINS).
+const CALL_DOMAINS = ["alarm_control_panel", "binary_sensor", "event", "input_boolean", "input_button"];
 
-// The doorbell dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
+// A called dashboard starts with a button back to the TV's own dashboard: it is the first thing the remote selects.
 const newDashboard = (tv, door) => ({
   views: [{
     title: tv.name, path: "tv", type: TV_VIEW, zenboard: { tv: tv.id },
@@ -167,9 +171,14 @@ class ZenboardPanel extends HTMLElement {
         const tab = ev.target.closest("[data-tab]")?.dataset.tab;
         if (tab) this._tab(el, tv, tab);
       };
-      el.querySelector(".doorbell").onsubmit = (ev) => this._saveDoorbell(ev, tv);
-      el.querySelector(".ring").onclick = () => this._ring(tv);
-      el.querySelector(".create-door")?.addEventListener("click", () => this._createDashboard(tv, true));
+      el.querySelectorAll("form.call").forEach((f) => {
+        const i = Number(f.dataset.i);
+        f.onsubmit = (ev) => this._saveCall(ev, tv, i);
+        f.querySelector(".call-now").onclick = () => this._callNow(tv, tv.calls[i]);
+        f.querySelector(".remove-call").onclick = () => this._removeCall(tv, i);
+        f.querySelector(".create-call")?.addEventListener("click", () => this._createDashboard(tv, i));
+      });
+      el.querySelector(".add-call").onsubmit = (ev) => this._addCall(ev, tv);
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
       el.onclick = (ev) => {
         const id = ev.target.closest("[data-btn]")?.dataset.btn;
@@ -272,69 +281,92 @@ class ZenboardPanel extends HTMLElement {
           </div>
           <p class="muted remote-hint"></p>
         </div>
-        <div role="tabpanel" data-panel="doorbell" ${tab === "doorbell" ? "" : "hidden"}>${this._doorbellForm(tv)}</div>
+        <div role="tabpanel" data-panel="calls" ${tab === "calls" ? "" : "hidden"}>${this._callsTab(tv)}</div>
       </div></div>`;
   }
 
-  _doorbellForm(tv) {
-    const d = tv.doorbell, ids = (...domains) => Object.keys(this._hass.states).filter((id) => domains.includes(id.split(".")[0])).sort();
-    const list = (name, items) => `<datalist id="${name}-${esc(tv.id)}">${items.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>`;
-    const mine = this._dashes.some((x) => x.url_path === d.dashboard);
+  _callsTab(tv) {
+    const ids = Object.keys(this._hass.states).filter((id) => CALL_DOMAINS.includes(id.split(".")[0])).sort();
     return `
-        <p class="muted">${t("When the doorbell rings, this TV shows a dashboard with your cameras.")}</p>
-        <form class="doorbell">
-          <div class="step">
-            <h3>${t("1. What rings, and what to show")}</h3>
-            <div class="row">
-              <label>${t("Doorbell entity")}<input name="entity" list="bell-${esc(tv.id)}" value="${esc(d.entity)}"
-                placeholder="binary_sensor.doorbell" style="width:16em"></label>${list("bell", ids("binary_sensor", "event", "input_boolean"))}
-              <label>${t("Doorbell dashboard")}<select name="dashboard"><option value="">—</option>${
-                mine || !d.dashboard ? "" : `<option value="${esc(d.dashboard)}" selected>${esc(d.dashboard)}</option>`}${
-                this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === d.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
-              </select></label>
-              ${d.dashboard && mine ? `<a href="/${esc(d.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design doorbell dashboard")}</button></a>`
-                : `<button type="button" class="ghost create-door">${t("Create dashboard {path}", { path: esc(dashPath(tv, true)) })}</button>`}
-            </div>
+        <p class="muted">${t("A Dashboard Call shows a dashboard on this TV when something happens: the doorbell rings, the mailbox opens, the alarm goes off, or an automation or a voice command calls it.")}</p>
+        <p><b>${t("If another one is called while one is on screen, the newest one takes over: its dashboard and its countdown.")}</b></p>
+        <datalist id="call-entities-${esc(tv.id)}">${ids.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
+        ${tv.calls.map((c, i) => this._callForm(tv, c, i)).join("")}
+        <form class="row add-call" style="margin-top:12px">
+          <label>${t("Name")}<input name="name" required maxlength="40" placeholder="${t("e.g. Mailbox")}" style="width:12em"></label>
+          <button class="ghost">${t("Add dashboard call")}</button>
+        </form>`;
+  }
+
+  _callForm(tv, c, i) {
+    const mine = this._dashes.some((x) => x.url_path === c.dashboard);
+    return `
+        <form class="call step" data-i="${i}">
+          <h3>${esc(c.name)}${tv.showing === c.name ? ` <span class="status on">${t("on screen now")}</span>` : ""}</h3>
+          <div class="row">
+            <label title="${t("Change it and press Save to rename")}">${t("Name")}<input name="name" required maxlength="40" value="${esc(c.name)}" style="width:10em"></label>
+            <label>${t("Entity (optional)")}<input name="entity" list="call-entities-${esc(tv.id)}" value="${esc(c.entity)}"
+              placeholder="binary_sensor.mailbox" style="width:16em"></label>
+            <label>${t("Dashboard")}<select name="dashboard"><option value="">—</option>${
+              mine || !c.dashboard ? "" : `<option value="${esc(c.dashboard)}" selected>${esc(c.dashboard)}</option>`}${
+              this._dashes.map((x) => `<option value="${esc(x.url_path)}" ${x.url_path === c.dashboard ? "selected" : ""}>${esc(x.title || x.url_path)}</option>`).join("")}
+            </select></label>
+            ${c.dashboard && mine ? `<a href="/${esc(c.dashboard)}/tv?edit=1"><button type="button" class="ghost">${t("Design this dashboard")}</button></a>`
+              : `<button type="button" class="ghost create-call">${t("Create dashboard {path}", { path: esc(dashPath(tv, c)) })}</button>`}
           </div>
-          <div class="step">
-            <h3>${t("2. If the TV is off")}</h3>
-            <label class="check"><input type="checkbox" name="when_off" ${d.when_off ? "checked" : ""}>${t("Turn it on and show the dashboard")}</label>
-            <div class="row">
-              <label>${t("Turn it off again after (minutes)")}<input name="minutes" type="number" min="1" max="120" value="${d.minutes}" style="width:6em"></label>
-            </div>
-            <p class="muted">${t("Pressing any key on the remote keeps the TV on. On Wi-Fi the TV only wakes up with \"Power On with Mobile\" on in its network settings.")}</p>
+          <p class="muted">${t("Called when the entity turns on (an alarm: triggered; an event or button: on every press), or by the action {action}.", { action: `<code>zenboard.call_dashboard</code> name: "${esc(c.name)}"` })}</p>
+          <label class="check"><input type="checkbox" name="when_off" ${c.when_off ? "checked" : ""}>${t("If the TV is off: turn it on and show the dashboard")}</label>
+          <div class="row">
+            <label>${t("Turn it off again after (minutes)")}<input name="minutes" type="number" min="1" max="120" value="${c.minutes}" style="width:6em"></label>
           </div>
-          <div class="step">
-            <h3>${t("3. If the TV is on")}</h3>
-            <label class="check"><input type="checkbox" name="when_on" ${d.when_on ? "checked" : ""}>${t("Switch to the dashboard, over whatever is playing")}</label>
-            <p class="muted">${t("The Back key returns to the app that was open.")}</p>
-          </div>
+          <p class="muted">${t("Pressing any key on the remote keeps the TV on. On Wi-Fi the TV only wakes up with \"Power On with Mobile\" on in its network settings.")}</p>
+          <label class="check"><input type="checkbox" name="when_on" ${c.when_on ? "checked" : ""}>${t("If the TV is on: switch to the dashboard, over whatever is playing")}</label>
+          <p class="muted">${t("The Back key returns to the app that was open.")}</p>
           <div class="row" style="margin-top:12px">
-            <button>${t("Save doorbell")}</button>
-            <button type="button" class="ghost ring">${t("Ring now")}</button>
-            <span class="muted">${t("\"Ring now\" uses the saved settings.")}</span>
+            <button>${t("Save")}</button>
+            <button type="button" class="ghost call-now">${t("Call now")}</button>
+            <span class="muted">${t("\"Call now\" uses the saved settings.")}</span>
+            <span style="flex:1"></span>
+            <button type="button" class="danger remove-call">${t("Remove")}</button>
           </div>
         </form>`;
   }
 
-  async _saveDoorbell(ev, tv) {
-    ev.preventDefault();
-    const f = new FormData(ev.target);
+  async _saveCalls(tv, calls, note) {
     try {
-      await this._ws({ type: "zenboard/update", tv: tv.id, doorbell: {
-        entity: f.get("entity").trim(), dashboard: f.get("dashboard"),
-        minutes: Number(f.get("minutes")), when_off: !!f.get("when_off"), when_on: !!f.get("when_on"),
-      } });
-      this._load(t('Doorbell of "{name}" saved.', { name: tv.name }));
+      await this._ws({ type: "zenboard/update", tv: tv.id, calls });
+      this._load(note);
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
-  async _ring(tv) {
+  _saveCall(ev, tv, i) {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const c = { name: f.get("name").trim(), entity: f.get("entity").trim(), dashboard: f.get("dashboard"),
+      minutes: Number(f.get("minutes")), when_off: !!f.get("when_off"), when_on: !!f.get("when_on") };
+    const old = tv.calls[i].name;
+    this._saveCalls(tv, tv.calls.map((x, j) => (j === i ? c : x)), old === c.name ? t('"{name}" saved.', { name: c.name })
+      : t('"{old}" renamed to "{name}". Automations and voice commands that call it by name need the new name.', { old, name: c.name }));
+  }
+
+  _addCall(ev, tv) {
+    ev.preventDefault();
+    const name = new FormData(ev.target).get("name").trim();
+    this._saveCalls(tv, [...tv.calls, { name, entity: "", dashboard: "", minutes: 5, when_off: true, when_on: true }],
+      t('"{name}" added. Choose what calls it and its dashboard.', { name }));
+  }
+
+  _removeCall(tv, i) {
+    if (!confirm(t('Remove "{name}"? Its dashboard stays.', { name: tv.calls[i].name }))) return;
+    this._saveCalls(tv, tv.calls.filter((_, j) => j !== i), t('"{name}" removed.', { name: tv.calls[i].name }));
+  }
+
+  async _callNow(tv, c) {
     try {
-      await this._ws({ type: "zenboard/doorbell/test", tv: tv.id });
-      this.querySelector("#note").textContent = t("Doorbell rung on \"{name}\" (with the saved settings).", { name: tv.name });
+      await this._ws({ type: "zenboard/call/test", tv: tv.id, name: c.name });
+      this.querySelector("#note").textContent = t('"{call}" called on "{name}" (with the saved settings).', { call: c.name, name: tv.name });
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
@@ -372,20 +404,23 @@ class ZenboardPanel extends HTMLElement {
     }
   }
 
-  async _createDashboard(tv, door = false) {
-    const url_path = dashPath(tv, door);
+  // `i`: the Dashboard Call to create a dashboard for; none for the TV's own.
+  async _createDashboard(tv, i = null) {
+    const call = i == null ? null : tv.calls[i];
+    const url_path = dashPath(tv, call);
     try {
       const existing = (await this._ws({ type: "lovelace/dashboards/list" })).find((d) => d.url_path === url_path);
       if (existing) {
         if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
-        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}${door ? " · doorbell" : ""}`,
+        await this._ws({ type: "lovelace/dashboards/create", url_path, title: `TV ${tv.name}${call ? ` · ${call.name}` : ""}`,
           icon: "mdi:television", show_in_sidebar: false, require_admin: false, mode: "storage" });
-        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, door) });
+        await this._ws({ type: "lovelace/config/save", url_path, config: newDashboard(tv, !!call) });
       }
-      await this._ws({ type: "zenboard/update", tv: tv.id, ...(door ? { doorbell: { ...tv.doorbell, dashboard: url_path } } : { dashboard: url_path }) });
-      this._load(door ? t('Dashboard /{path} ready. Click "Design doorbell dashboard".', { path: url_path })
+      await this._ws({ type: "zenboard/update", tv: tv.id,
+        ...(call ? { calls: tv.calls.map((x, j) => (j === i ? { ...x, dashboard: url_path } : x)) } : { dashboard: url_path }) });
+      this._load(call ? t('Dashboard /{path} ready. Click "Design this dashboard".', { path: url_path })
         : t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
     } catch (e) {
       this.querySelector("#note").textContent = t("Could not create the dashboard: {error}", { error: e.message });

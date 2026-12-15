@@ -1,0 +1,13 @@
+call_dashboard:
+  name: Call dashboard
+  description: >-
+    Shows a Dashboard Call (set up per TV in the Zen Board tab) on every TV that has one of that name:
+    turns the TV on, or switches it over, as that Dashboard Call says.
+  fields:
+    name:
+      name: Name
+      description: The Dashboard Call's name, as in the Zen Board tab.
+      required: true
+      example: Mailbox
+      selector:
+        text:

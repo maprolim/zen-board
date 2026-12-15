@@ -5,6 +5,11 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Dashboard Calls** (pt-BR: **Chamar Painel**) replace the Doorbell: a TV can have several, each with a name, an
+  optional entity (now also `alarm_control_panel` and `input_button`) and its dashboard. Any of them can also be called
+  by the new action `zenboard.call_dashboard` (automations, scripts, voice). The newest call takes over the screen and
+  the countdown. The 0.5.0 doorbell becomes the Dashboard Call "Doorbell"; the TV app needs no update. See
+  [docs/dashboard-calls.md](docs/dashboard-calls.md).
 - **Remote tab**: the power button icon is drawn as an SVG (the text glyph broke on phones); play/pause is as tall as
   back and home; less space above the keypad.
 
@@ -23,7 +28,7 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 ## 0.4.0
 
 - **Doorbell**: per TV, when an entity rings, the TV turns on and shows a chosen dashboard for X minutes (a key press
-  keeps it on), or switches to it if already on (Back returns to the previous app). See [docs/doorbell.md](docs/doorbell.md).
+  keeps it on), or switches to it if already on (Back returns to the previous app). See [docs/dashboard-calls.md](docs/dashboard-calls.md).
 - **TV power**: each TV gets a **Power** switch that Zen Board runs by itself: the state from the TV's own API,
   Wake-on-LAN repeated until it answers (both MACs, cable and Wi-Fi), off and remote keys over the TV's remote
   channel. The Samsung TV integration is no longer needed. See [docs/tv-power.md](docs/tv-power.md).
