@@ -60,4 +60,5 @@ class Power(SwitchEntity):
     async def async_turn_off(self, **kwargs) -> None:
         if await self.zb.turn_off(self.tv_id):
             self._attr_is_on = False  # it answers "standby" for a few seconds, then nothing
+            self.zb.dismiss(self.tv_id)  # an alert on a TV just switched off is over: its app's socket lingers for a while
             self.async_write_ha_state()
