@@ -1,5 +1,36 @@
 # Camera video on the TV
 
+**Short version.** Smooth camera video on the TV comes only from Frigate (add-on + Home Assistant integration).
+Without it, cameras show Home Assistant's MJPEG, a few frames per second. Nothing breaks without Frigate; the picture
+is just slower.
+
+## You have X, you get Y
+
+| You have in Home Assistant | The card plays | Frame rate | Behind live | Notes |
+|---|---|---|---|---|
+| **Frigate add-on + Frigate integration**, camera stream up to 1080p (or a `<camera>_sub` stream) | **go2rtc MSE** through the integration's proxy | the camera's own: 10 to 15 fps measured | about 0.5 s | The only smooth path. No port exposed, no change to Frigate |
+| Frigate, camera stream above 1080p and no `_sub` stream | MJPEG | about 2 fps measured | under 1 s | The TV's decoder does 0 to 2 fps above 1080p, so the card gives up on that stream. Fix: a `<camera>_sub` stream (see below) |
+| Frigate integration, but go2rtc stream missing or Frigate down | MJPEG | about 2 fps | under 1 s | After a failed start the card falls back by itself |
+| **No Frigate**: generic, ONVIF or cloud cameras | **MJPEG** (`/api/camera_proxy_stream`) | depends on the camera (2 fps measured on a Frigate camera) | under 1 s | Works everywhere. WebRTC from Home Assistant does not play on this TV (see the table below) |
+| More cameras than `max_live_video`, or a camera scrolled off screen | Snapshots | a new picture about twice a second | | Needs no decoder |
+
+Fallback order: Frigate MSE, then MJPEG, then snapshots. After three smooth-video failures in a row the card stays on
+MJPEG until you switch camera.
+
+### How to tell which path a camera uses
+
+- Smooth motion with almost no delay: Frigate (go2rtc MSE).
+- A slideshow of a few pictures per second: MJPEG.
+- Still pictures that change about twice a second, on a camera that is not the selected one: snapshots.
+- Developer view: the TV's console prints `camera video failed, MJPEG instead: <camera> <reason>` when a camera leaves
+  the smooth path. The camera's entity has `camera_name` and `client_id` attributes only when it comes from Frigate.
+
+### Smooth video without Frigate: not available yet
+
+There is none today. Ideas that might give a middle path (steadier than MJPEG, probably several seconds behind live):
+Home Assistant's own HLS stream played through Media Source Extensions, or AVPlay with a stream the TV can reach.
+Neither is built or tested; this is not a promise.
+
 Wave 4, session V. Goal: smooth camera video in the camera card (`custom:advanced-camera-card` drawn by
 `core/src/render.ts`), with HA's MJPEG as the fallback and `max_live_video` from the profile respected.
 
