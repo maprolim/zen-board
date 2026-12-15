@@ -14,6 +14,49 @@ from homeassistant import config_entries  # noqa: E402
 from homeassistant.setup import async_setup_component  # noqa: E402
 
 
+class FakeTV:
+    """The Samsung TV on the network: REST info while it has power, the remote channel, Wake-on-LAN."""
+
+    def __init__(self) -> None:
+        self.on = False  # off: nothing answers
+        self.sent: list[dict] = []
+        self.wakes = 0
+        self.wakes_it = False  # whether a Wake-on-LAN packet turns it on
+        self.refuse = False
+        self.drops = 0  # power keys the TV ignores
+
+    async def info(self, session, ip):
+        return {"PowerState": "on", "wifiMac": "00:11:22:33:44:55", "ip": ip} if self.on else None
+
+    async def send(self, session, ip, token, messages):
+        from custom_components.zenboard import samsung
+
+        if self.refuse:
+            raise samsung.Unauthorized
+        self.sent += messages
+        if {"KEY_POWER"} & {m["params"].get("DataOfCmd") for m in messages}:
+            self.on, self.drops = self.on and self.drops > 0, max(self.drops - 1, 0)
+        return "tok"
+
+    async def wake(self, zb, tv_id):
+        self.wakes += 1
+        self.on = self.on or self.wakes_it
+
+
+@pytest.fixture(autouse=True)
+def fake_tv():
+    tv = FakeTV()
+
+    async def wake(zb, tv_id):
+        await tv.wake(zb, tv_id)
+
+    with (patch("custom_components.zenboard.samsung.info", tv.info),
+          patch("custom_components.zenboard.samsung.send", tv.send),
+          patch("custom_components.zenboard.ZenBoard.wake", wake),
+          patch("custom_components.zenboard.WAKE_EVERY", 0)):
+        yield tv
+
+
 async def _setup(hass):
     assert await async_setup_component(hass, "http", {})
     result = await hass.config_entries.flow.async_init("zenboard", context={"source": config_entries.SOURCE_USER})
@@ -184,10 +227,9 @@ async def test_tv_reports_its_profile(hass, hass_client_no_auth, hass_ws_client)
     assert stored["profile"]["zoom"] == 1.5
 
 
-async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
-    from pytest_homeassistant_custom_component.common import async_mock_service
-
+async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client, fake_tv):
     import custom_components.zenboard as zenboard
+    from custom_components.zenboard.logic import key_message, launch_message
 
     entry = await _setup(hass)
     zb = hass.data["zenboard"]
@@ -197,10 +239,8 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     await tv.send_json({"id": 1, "type": "zenboard/profile/subscribe"})  # the app is connected: no launch retries
     assert (await tv.receive_json())["success"]
 
-    turn_on = async_mock_service(hass, "media_player", "turn_on")
-    play = async_mock_service(hass, "media_player", "play_media")
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2  # the TV never turns "on" here: do not wait for it
-    turn_off = async_mock_service(hass, "media_player", "turn_off")
+    power = key_message("KEY_POWER")
     door = {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
             "minutes": 2, "when_off": True, "when_on": True}
     await admin.send_json({"id": 2, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "minutes": 999}})
@@ -209,11 +249,12 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     assert (await admin.receive_json())["success"]
 
     # Case A: TV off -> turned on, doorbell dashboard shown, a key press keeps it on.
-    hass.states.async_set("media_player.tv", "off")
+    # (`player` comes from tabs before 0.4.0: it is accepted and dropped.)
+    assert "player" not in zb.tvs[tv_id]["doorbell"]
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
     await hass.async_block_till_done()
-    assert len(turn_on) == 1
+    assert fake_tv.wakes == 3  # the ring, then each launch try while it stays off
     assert zb.show[tv_id] == {"dashboard": "zenboard-door", "auto_off": True}
     assert zb.profile(tv_id)["doorbell"] == "zenboard-door" and tv_id in zb.timers
     await tv.send_json({"id": 4, "type": "zenboard/doorbell/keep"})
@@ -221,22 +262,26 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
         pass
     assert reply["success"]
     assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
+    fake_tv.on = True
     await zb.finish(tv_id)  # the countdown would do this: no auto-off after a key press
-    assert not turn_off and tv_id not in zb.show
+    assert power not in fake_tv.sent and tv_id not in zb.show
+    fake_tv.on = False
 
     # Case A to the end: nobody touched the remote.
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
     await hass.async_block_till_done()
+    fake_tv.on = True  # it woke up
     await zb.finish(tv_id)
-    assert len(turn_off) == 1 and zb.profile(tv_id)["doorbell"] is None
+    assert fake_tv.sent[-1] == power and zb.profile(tv_id)["doorbell"] is None
 
     # Case B: TV on -> dashboard shown, no timer, Back dismisses it.
-    hass.states.async_set("media_player.tv", "on")
+    fake_tv.on = True
+    wakes = fake_tv.wakes
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
     await hass.async_block_till_done()
-    assert len(turn_on) == 2 and len(play) == 1 and play[0].data["media_content_id"] == zenboard.APP_ID
+    assert fake_tv.wakes == wakes and fake_tv.sent[-1] == launch_message(zenboard.APP_ID)
     assert zb.show[tv_id]["auto_off"] is False and tv_id not in zb.timers
     await tv.send_json({"id": 5, "type": "zenboard/doorbell/dismiss"})
     while (reply := await tv.receive_json())["id"] != 5:  # profile events arrive in between
@@ -252,51 +297,92 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client):
     await hass.async_block_till_done()
     assert tv_id not in zb.show
 
-    # No player set and none to find (no entity registered): the ring has nothing to turn on.
-    await admin.send_json({"id": 7, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "player": ""}})
-    assert (await admin.receive_json())["success"]
-    assert zb.player_guess(tv_id) == "" and zb.player_of(tv_id) == ""
-    await zb.ring(tv_id)
-    assert tv_id not in zb.show
-
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_wake_from_the_tab(hass, hass_ws_client):
-    from pytest_homeassistant_custom_component.common import async_mock_service
+async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    from custom_components.zenboard.logic import key_message
 
-    await _setup(hass)
+    entry = await _setup(hass)
     admin = await hass_ws_client(hass)
-    turn_on = async_mock_service(hass, "media_player", "turn_on")
-    await admin.send_json({"id": 1, "type": "zenboard/wake", "player": "light.x"})
-    assert (await admin.receive_json())["error"]["code"] == "invalid"
-    await admin.send_json({"id": 2, "type": "zenboard/wake", "player": "media_player.tv"})  # no device: only turn_on
+    tv_id, token = await _link(await hass_client_no_auth(), admin)
+    await hass.async_block_till_done()
+    await admin.send_json({"id": 2, "type": "zenboard/tvs"})
+    power = (await admin.receive_json())["result"][0]["power"]
+    assert power and hass.states.get(power).state == "off"  # nothing answers
+
+    fake_tv.wakes_it = True
+    await hass.services.async_call("switch", "turn_on", {"entity_id": power}, blocking=True)
+    assert fake_tv.wakes == 1 and hass.states.get(power).state == "on"
+
+    await admin.send_json({"id": 3, "type": "zenboard/key", "tv": tv_id, "key": "KEY_VOLUP"})
+    assert (await admin.receive_json())["success"] and fake_tv.sent[-1] == key_message("KEY_VOLUP")
+    await admin.send_json({"id": 4, "type": "zenboard/key", "tv": tv_id, "key": "volume up"})
+    assert not (await admin.receive_json())["success"]
+    fake_tv.refuse = True
+    await admin.send_json({"id": 5, "type": "zenboard/key", "tv": tv_id, "key": "KEY_MUTE"})
+    assert (await admin.receive_json())["error"]["code"] == "unreachable" and "token" not in zb_tv(hass, tv_id)
+    fake_tv.refuse = False
+
+    fake_tv.drops, sent = 1, len(fake_tv.sent)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": power}, blocking=True)
+    assert fake_tv.sent[sent:] == [key_message("KEY_POWER")] * 2 and hass.states.get(power).state == "off"
+
+    # The TV app tells where it is and its MACs (a TV moves between Wi-Fi and cable).
+    tv = await hass_ws_client(hass, access_token=token)
+    await tv.send_json({"id": 1, "type": "zenboard/net", "ip": "192.0.2.7", "macs": ["00-11-22-33-44-66", "bad", ""]})
+    assert (await tv.receive_json())["success"]
+    assert zb_tv(hass, tv_id)["ips"][0] == "192.0.2.7"
+    assert zb_tv(hass, tv_id)["macs"] == ["00:11:22:33:44:66", "00:11:22:33:44:55"]
+    await tv.send_json({"id": 2, "type": "zenboard/net", "ip": "nope", "macs": []})
+    assert not (await tv.receive_json())["success"]
+
+    # A TV linked before Zen Board kept MACs: another integration's device at its address gives them.
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from homeassistant.helpers import device_registry as dr
+
+    zb_tv(hass, tv_id)["macs"] = []
+    other = MockConfigEntry(domain="other", data={"host": "192.0.2.7"})
+    other.add_to_hass(hass)
+    dr.async_get(hass).async_get_or_create(config_entry_id=other.entry_id,
+                                           connections={(dr.CONNECTION_NETWORK_MAC, "00:11:22:33:44:77")})
+    assert hass.data["zenboard"].known_macs(tv_id) == ["00:11:22:33:44:77"]
+
+    await tv.close()  # unlinking revokes its token: an open socket would leave its heartbeat timer behind
+    await hass.async_block_till_done()
+    await admin.send_json({"id": 6, "type": "zenboard/unlink", "tv": tv_id})
     assert (await admin.receive_json())["success"]
-    assert [c.data["entity_id"] for c in turn_on] == ["media_player.tv"]
+    await hass.async_block_till_done()
+    assert hass.states.get(power) is None
+    await admin.close()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def zb_tv(hass, tv_id):
+    return hass.data["zenboard"].tvs[tv_id]
 
 
 async def _doorbell_tv(hass, hass_client_no_auth, hass_ws_client, minutes=2):
-    """A linked TV whose doorbell dashboard is set up. Returns (zb, tv_id, tv ws, mocked services)."""
-    from pytest_homeassistant_custom_component.common import async_mock_service
-
+    """A linked TV whose doorbell dashboard is set up. Returns (zb, tv_id, tv ws)."""
     await _setup(hass)
     admin = await hass_ws_client(hass)
     tv_id, token = await _link(await hass_client_no_auth(), admin)
     tv = await hass_ws_client(hass, access_token=token)
-    door = {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+    door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-door",
             "minutes": minutes, "when_off": True, "when_on": True}
     await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "doorbell": door})
     assert (await admin.receive_json())["success"]
-    return hass.data["zenboard"], tv_id, tv, {s: async_mock_service(hass, "media_player", s) for s in ("turn_on", "play_media")}
+    return hass.data["zenboard"], tv_id, tv
 
 
-async def test_no_false_warning_when_the_app_cannot_subscribe(hass, hass_client_no_auth, hass_ws_client, caplog):
+async def test_no_false_warning_when_the_app_cannot_subscribe(hass, hass_client_no_auth, hass_ws_client, caplog, fake_tv):
     """After an HA restart the app's subscription can fail for good; its profile read still proves it shows the dashboard."""
     import custom_components.zenboard as zenboard
 
-    zb, tv_id, tv, _ = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0.05, 10  # the read below lands well inside this window
-    hass.states.async_set("media_player.tv", "on")
+    fake_tv.on = True
     await zb.ring(tv_id)
     await tv.send_json({"id": 1, "type": "zenboard/profile"})  # no subscription: `connected` stays false
     assert (await tv.receive_json())["result"]["doorbell"] == "zenboard-door"
@@ -309,15 +395,14 @@ async def test_no_false_warning_when_the_app_cannot_subscribe(hass, hass_client_
     assert "did not connect" in caplog.text
 
 
-async def test_second_ring_restarts_the_timer(hass, hass_client_no_auth, hass_ws_client):
+async def test_second_ring_restarts_the_timer(hass, hass_client_no_auth, hass_ws_client, fake_tv):
     import custom_components.zenboard as zenboard
 
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
-    zb, tv_id, tv, _ = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
-    hass.states.async_set("media_player.tv", "off")
+    zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
     await zb.ring(tv_id)
     first = zb.timers[tv_id]
-    hass.states.async_set("media_player.tv", "on")  # it woke up: the second ring must still keep case A
+    fake_tv.on = True  # it woke up: the second ring must still keep case A
     with patch.object(zb, "_timer", wraps=zb._timer) as timer:
         await zb.ring(tv_id)
     assert timer.call_args.args[:2] == (tv_id, 120) and zb.timers[tv_id] is not first

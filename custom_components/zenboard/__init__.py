@@ -12,6 +12,7 @@ from datetime import timedelta
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant.auth.const import GROUP_ID_USER
@@ -20,8 +21,8 @@ from homeassistant.components import frontend, network, panel_custom, websocket_
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.http import KEY_HASS
@@ -30,9 +31,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.network import is_local
 
+from . import samsung
 from .logic import (
-    DOORBELL_DEFAULT, PROTOCOL, LinkError, Pairing, clean_doorbell, clean_overrides, clean_profile,
-    effective_profile, rang, unique_slug,
+    DOORBELL_DEFAULT, PROTOCOL, LinkError, Pairing, clean_doorbell, clean_mac, clean_overrides, clean_profile,
+    effective_profile, key_message, launch_message, magic_packet, powered, rang, remember, unique_slug,
 )
 
 DOMAIN = "zenboard"
@@ -47,6 +49,9 @@ LAUNCH_TRIES = 25  # a TV woken by Wake-on-LAN answers in ~10 s, the app starts 
 LAUNCH_EVERY = 4  # seconds
 GRACE = 30  # seconds the TV app may be away before the doorbell dashboard is dropped
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
+PLATFORMS = ["switch"]
+WAKE_TRIES = 20  # Wake-on-LAN packets before giving up: a TV off for hours can miss the first ones
+WAKE_EVERY = 3  # seconds
 
 
 class ZenBoard:
@@ -60,6 +65,8 @@ class ZenBoard:
         self.fetched: set[str] = set()  # tv_id whose app read the profile since the doorbell rang: it is drawing it
         self.timers: dict[str, callable] = {}  # tv_id -> cancel of its auto-off (or grace) timer
         self.unsubs: list = []
+        self.add_power = None  # set by switch.py: adds the power switch of a newly linked TV
+        self.remote_lock = asyncio.Lock()  # one remote connection at a time: the TV asks to allow each new one
 
     @callback
     def changed(self, tv_id: str) -> None:
@@ -93,8 +100,123 @@ class ZenBoard:
             "linked_at": tv["linked_at"], "profile": tv["profile"], "overrides": tv["overrides"],
             "effective": effective_profile(tv["profile"], tv["overrides"]),
             "connected": self.connected(tv_id), "doorbell": tv.get("doorbell", DOORBELL_DEFAULT),
-            "ringing": tv_id in self.show, "player_guess": self.player_guess(tv_id),
+            "ringing": tv_id in self.show, "power": self.power_entity(tv_id),
         }
+
+    def power_entity(self, tv_id: str) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id("switch", DOMAIN, f"{tv_id}_power")
+
+    # --- Power and remote: Zen Board talks to the TV itself (REST :8001, remote WebSocket :8002, Wake-on-LAN) ----
+
+    def ips(self, tv_id: str) -> list[str]:
+        tv = self.tvs[tv_id]
+        return tv.get("ips") or [ip for ip in [tv.get("ip")] if ip]  # links before 0.4.0 kept one `ip`
+
+    @callback
+    def learn(self, tv_id: str, ips=(), macs=()) -> None:
+        """Remember where the TV is: it can move between Wi-Fi and cable, each with its own MAC and address."""
+        if not (tv := self.tvs.get(tv_id)):
+            return
+        new_ips = remember(self.ips(tv_id), *ips)
+        new_macs = remember(tv.get("macs"), *(clean_mac(m) for m in macs))
+        if (new_ips, new_macs) != (tv.get("ips"), tv.get("macs")):
+            tv.pop("ip", None)
+            tv.update(ips=new_ips, macs=new_macs)
+            self.save()
+
+    def known_macs(self, tv_id: str) -> list[str]:
+        """MACs other integrations already know for the TV's address: a TV linked before Zen Board kept them."""
+        ips = set(self.ips(tv_id))
+        entries = {e.entry_id for e in self.hass.config_entries.async_entries() if e.data.get("host") in ips}
+        return [mac for d in dr.async_get(self.hass).devices.values() if entries & d.config_entries
+                for kind, mac in d.connections if kind == dr.CONNECTION_NETWORK_MAC]
+
+    async def device(self, tv_id: str) -> tuple[str, dict] | None:
+        """The address that answers and the TV's REST info there; None when nothing answers (the TV is off)."""
+        session = async_get_clientsession(self.hass)
+        ips = self.ips(tv_id)
+        for ip, d in zip(ips, await asyncio.gather(*(samsung.info(session, ip) for ip in ips))):
+            if d is not None:
+                self.learn(tv_id, [ip], [d.get("wifiMac")])
+                return ip, d
+        return None
+
+    async def is_on(self, tv_id: str) -> bool:
+        if not self.ips(tv_id):
+            return self.connected(tv_id)
+        found = await self.device(tv_id)
+        return powered(found and found[1])
+
+    async def wake(self, tv_id: str) -> None:
+        """One Wake-on-LAN packet to every MAC the TV ever had."""
+        if not self.tvs[tv_id].get("macs"):
+            self.learn(tv_id, macs=self.known_macs(tv_id))
+        macs = self.tvs[tv_id].get("macs") or []
+        if not macs:
+            _LOGGER.warning("Zen Board does not know the MAC of TV %s yet: turn it on once by hand with the app open", tv_id)
+            return
+        # The global broadcast alone does not always leave the host: also send to each network's own broadcast address.
+        targets = {"255.255.255.255"}
+        for ad in await network.async_get_adapters(self.hass):
+            for ip in ad["ipv4"]:
+                targets.add(str(ip_network(f"{ip['address']}/{ip['network_prefix']}", strict=False).broadcast_address))
+
+        def send() -> None:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                for mac in macs:
+                    for target in targets:
+                        try:
+                            sock.sendto(magic_packet(mac), (target, 9))
+                        except OSError:  # one network down must not stop the others
+                            pass
+
+        await self.hass.async_add_executor_job(send)
+
+    async def turn_on(self, tv_id: str) -> bool:
+        """Wake-on-LAN again and again until the TV answers that it is on."""
+        for _ in range(WAKE_TRIES):
+            if await self.is_on(tv_id):
+                return True
+            await self.wake(tv_id)
+            await asyncio.sleep(WAKE_EVERY)
+        if on := await self.is_on(tv_id):
+            return on
+        _LOGGER.warning("TV %s did not turn on: check that it is on the network and that Wake-on-LAN is on", tv_id)
+        return False
+
+    async def turn_off(self, tv_id: str) -> bool:
+        """The remote's power key toggles: press it only when the TV is on. Returns once the TV says it is off."""
+        for _ in range(2):  # the TV sometimes drops the key, e.g. right after leaving an app
+            if not (await self.is_on(tv_id) and await self.remote(tv_id, [key_message("KEY_POWER")])):
+                return False
+            for _ in range(5):  # it may still answer "on" for a moment
+                await asyncio.sleep(WAKE_EVERY)
+                if not await self.is_on(tv_id):
+                    return True
+        return True
+
+    async def remote(self, tv_id: str, messages: list[dict]) -> bool:
+        """Sends `messages` on the TV's remote channel, keeping the token the TV gives Zen Board."""
+        if not (found := await self.device(tv_id)):
+            return False
+        tv = self.tvs[tv_id]
+        async with self.remote_lock:
+            try:
+                token = await samsung.send(async_get_clientsession(self.hass), found[0], tv.get("token"), messages)
+            except samsung.Unauthorized:
+                tv.pop("token", None)
+                self.save()
+                _LOGGER.warning("TV %s refused Zen Board's remote: allow Zen Board in the TV's Device Connection "
+                                "Manager (Settings > General > External Device Manager)", tv_id)
+                return False
+            except (aiohttp.ClientError, TimeoutError, TypeError) as err:
+                _LOGGER.warning("Remote of TV %s failed: %r", tv_id, err)
+                return False
+        if token and token != tv.get("token"):
+            tv["token"] = token
+            self.save()
+        return True
 
     # --- Doorbell: the entity rings -> show its dashboard, waking the TV and opening the app when needed -----
 
@@ -137,32 +259,12 @@ class ZenBoard:
                 self.hass.async_create_task(action())
             self.timers[tv_id] = async_call_later(self.hass, seconds, fire)
 
-    def player_guess(self, tv_id: str) -> str:
-        """The media player of this TV: the one whose integration entry has the TV's IP, else the only Samsung one."""
-        reg = er.async_get(self.hass)
-        players = [e for e in reg.entities.values() if e.domain == "media_player" and not e.disabled_by]
-        ip = self.tvs[tv_id].get("ip")
-        for e in players:
-            entry = e.config_entry_id and self.hass.config_entries.async_get_entry(e.config_entry_id)
-            if ip and entry and entry.data.get("host") == ip:
-                return e.entity_id
-        samsung = [e.entity_id for e in players if e.platform == "samsungtv"]
-        return samsung[0] if len(samsung) == 1 else ""
-
-    def player_of(self, tv_id: str) -> str:
-        return (self.tvs[tv_id].get("doorbell") or {}).get("player") or self.player_guess(tv_id)
-
-    def _is_on(self, player: str) -> bool:
-        st = self.hass.states.get(player)
-        return st is not None and st.state not in ("off", "unavailable", "unknown")
-
     async def ring(self, tv_id: str) -> None:
         tv = self.tvs.get(tv_id)
         c = tv and tv.get("doorbell")
-        player = c and self.player_of(tv_id)
-        if not c or not c["dashboard"] or not player:
+        if not c or not c["dashboard"]:
             return
-        on = self._is_on(player)
+        on = await self.is_on(tv_id)
         was = self.show.get(tv_id)
         if not (c["when_on"] if on else c["when_off"]) and not was:
             return
@@ -175,50 +277,20 @@ class ZenBoard:
             self._timer(tv_id, c["minutes"] * 60, lambda: self.finish(tv_id))
         self.changed(tv_id)
         if not on:
-            await self._wake(player)
+            await self.wake(tv_id)
         # Even if the app looks connected: it may sit hidden behind another app, and launching brings it forward.
-        self.hass.async_create_task(self._launch(tv_id, player))
+        self.hass.async_create_task(self._launch(tv_id))
 
-    async def _wake(self, player: str) -> None:
-        """The player's own turn_on when it has one (samsungtv has none without a configured action), plus a
-        Wake-on-LAN packet to every MAC of its device."""
-        try:
-            await self.hass.services.async_call("media_player", "turn_on", {"entity_id": player}, blocking=True)
-        except HomeAssistantError as err:
-            _LOGGER.debug("%s has no turn_on: %s", player, err)
-        ent = er.async_get(self.hass).async_get(player)
-        dev = dr.async_get(self.hass).async_get(ent.device_id) if ent and ent.device_id else None
-        macs = [m for k, m in (dev.connections if dev else ()) if k == dr.CONNECTION_NETWORK_MAC]
-
-        # The global broadcast alone does not always leave the host: also send to each network's own broadcast address.
-        targets = {"255.255.255.255"}
-        for ad in await network.async_get_adapters(self.hass):
-            for ip in ad["ipv4"]:
-                targets.add(str(ip_network(f"{ip['address']}/{ip['network_prefix']}", strict=False).broadcast_address))
-
-        def send() -> None:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                for mac in macs:
-                    for target in targets:
-                        sock.sendto(b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16, (target, 9))
-
-        await self.hass.async_add_executor_job(send)
-
-    async def _launch(self, tv_id: str, player: str) -> None:
-        """Opens Zen Board on the TV (over any other app) until the app connects, waiting for a waking TV."""
+    async def _launch(self, tv_id: str) -> None:
+        """Opens Zen Board on the TV (over any other app) until the app connects, waking the TV while it is off."""
         launched = False
         for _ in range(LAUNCH_TRIES):
             if tv_id not in self.show:
                 return
-            if self._is_on(player):
-                try:
-                    await self.hass.services.async_call(
-                        "media_player", "play_media",
-                        {"entity_id": player, "media_content_type": "app", "media_content_id": APP_ID}, blocking=True)
-                    launched = True
-                except Exception as err:  # noqa: BLE001 - the TV may still be booting: try again
-                    _LOGGER.debug("Opening Zen Board on %s failed: %s", player, err)
+            if await self.is_on(tv_id):
+                launched = await self.remote(tv_id, [launch_message(APP_ID)]) or launched
+            else:
+                await self.wake(tv_id)
             # The app may fail to subscribe while HA is still starting (and never retry): reading the doorbell profile proves it shows.
             if launched and (self.connected(tv_id) or tv_id in self.fetched):
                 return
@@ -231,9 +303,8 @@ class ZenBoard:
         show = self.show.pop(tv_id, None)
         _LOGGER.debug("Doorbell on %s: time is up, auto-off %s", tv_id, bool(show and show["auto_off"]))
         self.changed(tv_id)
-        player = self.player_of(tv_id) if tv_id in self.tvs else ""
-        if show and show["auto_off"] and player:
-            await self.hass.services.async_call("media_player", "turn_off", {"entity_id": player}, blocking=False)
+        if show and show["auto_off"] and tv_id in self.tvs:
+            await self.turn_off(tv_id)
 
     def dismiss(self, tv_id: str, keep_on: bool = False) -> None:
         """The TV left the doorbell dashboard (Back), or someone used the remote: no auto-off any more."""
@@ -251,7 +322,7 @@ class ZenBoard:
         if tv_id:  # same TV linked again (reset, new app): keep its dashboard and overrides
             await self._remove_user(self.tvs[tv_id]["user_id"])
             tv = self.tvs[tv_id]
-            tv.update(profile=p.profile, ip=p.ip, linked_at=dt_util.utcnow().isoformat())
+            tv.update(profile=p.profile, linked_at=dt_util.utcnow().isoformat())
             if name:
                 tv["name"] = name
         else:
@@ -259,8 +330,11 @@ class ZenBoard:
             tv_id = unique_slug(name, self.tvs)
             tv = self.tvs[tv_id] = {
                 "name": name, "device_id": p.device_id, "profile": p.profile, "overrides": {},
-                "dashboard": None, "linked_at": dt_util.utcnow().isoformat(), "ip": p.ip,
+                "dashboard": None, "linked_at": dt_util.utcnow().isoformat(),
             }
+            if self.add_power:
+                self.add_power(tv_id)
+        self.learn(tv_id, [p.ip])
         # One non-admin, local-only user per TV: unlinking deletes it, which revokes its token.
         user = await self.hass.auth.async_create_user(
             f"Zen Board · {tv['name']}", group_ids=[GROUP_ID_USER], local_only=True
@@ -277,6 +351,8 @@ class ZenBoard:
             p, {"tv_id": tv_id, "access_token": self.hass.auth.async_create_access_token(refresh)},
             time.time(),
         )
+        # Meet the remote now, while the user is at the TV: some TVs ask to allow Zen Board. Also learns the MAC.
+        self.hass.async_create_task(self.remote(tv_id, []))
         return tv_id
 
     async def unlink(self, tv_id: str) -> None:
@@ -285,6 +361,9 @@ class ZenBoard:
         self.dismiss(tv_id)
         self.rearm()
         await self._remove_user(tv["user_id"])
+        devices = dr.async_get(self.hass)
+        if dev := devices.async_get_device({(DOMAIN, tv_id)}):
+            devices.async_remove_device(dev.id)  # and its power switch
 
     async def _remove_user(self, user_id: str) -> None:
         if user := await self.hass.auth.async_get_user(user_id):
@@ -377,6 +456,7 @@ async def hide_tv_dashboards(hass: HomeAssistant, zb: ZenBoard) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     zb = hass.data[DOMAIN] = ZenBoard(hass)
     await zb.load()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if not hass.data.get(f"{DOMAIN}_static"):  # HTTP routes and WS commands cannot be unregistered
         hass.data[f"{DOMAIN}_static"] = True
         await hass.http.async_register_static_paths(
@@ -385,7 +465,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
         for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_report, ws_profile, ws_profile_subscribe,
-                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_wake):
+                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_key, ws_net):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -400,6 +480,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     frontend.async_remove_panel(hass, DOMAIN)
     frontend.remove_extra_js_url(hass, VIEW_JS)
     if zb := hass.data.pop(DOMAIN, None):
@@ -604,13 +686,33 @@ async def ws_doorbell_test(hass, connection, msg):
         connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "zenboard/wake", vol.Required("player"): str})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "zenboard/key", vol.Required("tv"): str, vol.Required("key"): vol.Match(r"^KEY_[A-Z0-9_]{1,30}$")}
+)
 @websocket_api.require_admin
 @websocket_api.async_response
-async def ws_wake(hass, connection, msg):
-    """The tab's power button: wake the TV the way the doorbell does (turn_on plus Wake-on-LAN to every MAC)."""
-    if not msg["player"].startswith("media_player."):
-        connection.send_error(msg["id"], "invalid", "player must be a media_player entity")
-    elif zb := _zb(hass, connection, msg):
-        await zb._wake(msg["player"])
-        connection.send_result(msg["id"])
+async def ws_key(hass, connection, msg):
+    """The tab's remote: one key press, sent by Zen Board on the TV's remote channel."""
+    if zb := _zb(hass, connection, msg):
+        if await zb.remote(msg["tv"], [key_message(msg["key"])]):
+            connection.send_result(msg["id"])
+        else:
+            connection.send_error(msg["id"], "unreachable", "the TV did not take the key")
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "zenboard/net", vol.Required("ip"): str,
+     vol.Required("macs"): vol.All([str], vol.Length(max=4))}
+)
+@callback
+def ws_net(hass, connection, msg):
+    """The TV app: its address and the MACs of its Wi-Fi and wired adapters, for Wake-on-LAN. Only its own TV."""
+    if not ((zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg))):
+        return
+    try:
+        ip = ip_address(msg["ip"])
+    except ValueError:
+        connection.send_error(msg["id"], "invalid", "invalid ip")
+        return
+    zb.learn(tv_id, [str(ip)] if ip.is_private else [], msg["macs"])
+    connection.send_result(msg["id"])

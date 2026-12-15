@@ -7,6 +7,9 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 - **Doorbell**: per TV, when an entity rings, the TV turns on and shows a chosen dashboard for X minutes (a key press
   keeps it on), or switches to it if already on (Back returns to the previous app). See [docs/doorbell.md](docs/doorbell.md).
+- **TV power**: each TV gets a **Power** switch that Zen Board runs by itself: the state from the TV's own API,
+  Wake-on-LAN repeated until it answers (both MACs, cable and Wi-Fi), off and remote keys over the TV's remote
+  channel. The Samsung TV integration is no longer needed. See [docs/tv-power.md](docs/tv-power.md).
 
 ## 0.3.0
 

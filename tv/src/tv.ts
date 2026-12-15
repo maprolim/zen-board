@@ -76,6 +76,16 @@ export async function tvIp(): Promise<string> {
   return "";
 }
 
+/** Where this TV is and both of its MACs: the integration turns the TV on with Wake-on-LAN, on cable or Wi-Fi. */
+export async function tvNet(): Promise<{ ip: string; macs: string[] }> {
+  const macs: string[] = [];
+  for (const k of ["ETHERNET_NETWORK", "WIFI_NETWORK"]) {
+    const n = onTv ? await prop(k) : null;
+    if (n && n.macAddress) macs.push(String(n.macAddress));
+  }
+  return { ip: await tvIp(), macs };
+}
+
 /** Stable id of this TV (kept across app reinstalls when Tizen gives one). */
 export function deviceId(): string {
   const tid = onTv && cap("http://tizen.org/system/tizenid");

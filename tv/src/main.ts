@@ -7,7 +7,7 @@ import { authOk, connect, keepAlive, makeHass } from "./ha";
 import { normalizeUrl, Pairing, probe, PROTOCOL, relocate, scan, showCode, startPairing } from "./link";
 import { focusEl, focusFirst, listen } from "./nav";
 import { getToken, setToken } from "./token";
-import { deviceId, exitApp, hideApp, tvIp, tvProfile } from "./tv";
+import { deviceId, exitApp, hideApp, tvIp, tvNet, tvProfile } from "./tv";
 import { setLanguage, t } from "../../core/src/i18n.ts";
 
 setLanguage(navigator.language);
@@ -390,6 +390,8 @@ async function dashboard() {
   // Report what this app can draw now: the profile HA stored at link time goes stale after an app update.
   // Integrations before this command answer unknown_command: ignored, the linked profile stays.
   tvProfile().then((profile) => conn.sendMessagePromise({ type: "zenboard/report", profile })).catch(() => {});
+  // Integrations before 0.4.0 answer unknown_command: nothing to do then.
+  tvNet().then((n) => n.ip && conn.sendMessagePromise({ type: "zenboard/net", ...n })).catch(() => {});
 
   // A dashboard edit (or one created for this TV) shows up without touching the TV. Any dashboard's save
   // fires it; re-reading the profile also picks up zoom/safe-area changes. Rare enough to not filter.

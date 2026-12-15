@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
-import { BUTTONS, TABS, commandFor, findTv, isOn, wakeMessage } from "../../custom_components/zenboard/www/zenboard-remote.js";
+import { BUTTONS, TABS } from "../../custom_components/zenboard/www/zenboard-remote.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -72,31 +72,9 @@ for (const f of ["zenboard-check.js", "zenboard-i18n.js", "zenboard-panel.js", "
   }
 }
 
-// TV block: power button and remote.
-const ent = (entity_id, platform, device_id, name) => ({ entity_id, platform, device_id, name });
-const ents = {
-  "media_player.sala": ent("media_player.sala", "samsungtv", "d1"), "remote.sala": ent("remote.sala", "samsungtv", "d1"),
-  "media_player.sound": ent("media_player.sound", "cast", "d2"),
-};
-assert.deepEqual(findTv("Anything", ents, {}), { player: "media_player.sala", remote: "remote.sala" }); // one samsungtv: it is the TV
-const two = { ...ents, "media_player.quarto": ent("media_player.quarto", "samsungtv", "d3", "Quarto") };
-assert.equal(findTv("Sala", two, {}), null); // several: the name must match
-assert.equal(findTv("quarto ", two, {}).player, "media_player.quarto");
-assert.equal(findTv("x", {}, {}), null);
-assert.equal(findTv("x", undefined, undefined), null);
-assert.deepEqual([isOn("on"), isOn("playing"), isOn("off"), isOn("unavailable"), isOn(undefined)], [true, true, false, false, false]);
-const tv = { player: "media_player.sala", remote: "remote.sala" };
-assert.deepEqual(commandFor("power", tv, true), ["media_player", "turn_off", { entity_id: "media_player.sala" }]);
-assert.equal(commandFor("power", tv, false), null); // off: the integration wakes it
-assert.deepEqual(wakeMessage(tv), { type: "zenboard/wake", player: "media_player.sala" });
-assert.deepEqual(commandFor("vol_up", tv, true)[1], "volume_up");
-assert.deepEqual(commandFor("vol_down", tv, true)[1], "volume_down");
-assert.deepEqual(commandFor("mute", tv, true, false)[2], { entity_id: "media_player.sala", is_volume_muted: true });
-assert.deepEqual(commandFor("mute", tv, true, true)[2].is_volume_muted, false);
-assert.deepEqual(commandFor("back", tv, true), ["remote", "send_command", { entity_id: "remote.sala", command: "KEY_RETURN" }]);
-assert.equal(commandFor("ok", { player: "p", remote: null }, true), null);
-assert.equal(commandFor("nope", tv, true), null);
+// TV block: the remote sends Samsung keys through the integration (`zenboard/key`, which only takes KEY_*).
+for (const b of BUTTONS) assert.match(b.key, /^KEY_[A-Z0-9_]+$/, b.id);
 for (const b of BUTTONS) assert.ok(b.label in PT_BR, `no pt-BR for button "${b.label}"`);
 for (const tab of TABS) assert.ok(tab.label in PT_BR, `no pt-BR for tab "${tab.label}"`);
 assert.deepEqual(TABS.map((x) => x.id), ["settings", "remote", "doorbell"]);
-for (const k of ["Turn the TV on to use the remote.", "No Home Assistant media player found for this TV."]) assert.ok(k in PT_BR, k);
+for (const k of ["Turn the TV on to use the remote.", "Turn the TV on", "Turn the TV off"]) assert.ok(k in PT_BR, k);

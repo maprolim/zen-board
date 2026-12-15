@@ -1,7 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
-import { BUTTONS, TABS, commandFor, findTv, isOn, wakeMessage } from "./zenboard-remote.js?v=0.3.0";
+import { BUTTONS, TABS } from "./zenboard-remote.js?v=0.3.0";
 
 const ERRORS = {
   bad_code: "Wrong or expired code. Check the code on the TV.",
@@ -180,18 +180,17 @@ class ZenboardPanel extends HTMLElement {
   }
 
   // Power button (header) and remote (tab) of each TV block: yellow when the TV is on, blue when off; the remote stays dimmed and disabled while off.
+  // The state is Zen Board's own power switch of the TV (`tv.power`).
   _power() {
     for (const tv of this._tvs || []) {
       const box = this.querySelector(`[data-tv="${tv.id}"]`);
-      const ent = findTv(tv.name, this._hass?.entities, this._hass?.states);
       if (!box) continue;
       const pwr = box.querySelector(".pwr"), pad = box.querySelector(".pad"), hint = box.querySelector(".remote-hint");
-      pwr.hidden = !ent;
-      const on = !!ent && isOn(this._hass.states[ent.player]?.state);
-      hint.textContent = !ent ? t("No Home Assistant media player found for this TV.") : on ? "" : t("Turn the TV on to use the remote.");
+      const on = this._hass?.states[tv.power]?.state === "on";
+      pwr.hidden = !tv.power;
+      hint.textContent = on ? "" : t("Turn the TV on to use the remote.");
       pad.classList.toggle("off", !on);
       pad.querySelectorAll("button").forEach((b) => (b.disabled = !on));
-      if (!ent) continue;
       pwr.classList.toggle("on", on);
       const label = on ? t("Turn the TV off") : t("Turn the TV on");
       pwr.title = label;
@@ -200,14 +199,12 @@ class ZenboardPanel extends HTMLElement {
   }
 
   async _press(tv, id) {
-    const ent = findTv(tv.name, this._hass.entities, this._hass.states);
-    const st = this._hass.states[ent?.player];
-    const on = isOn(st?.state);
-    const call = ent && commandFor(id, ent, on, st?.attributes?.is_volume_muted);
-    if (!call && !(ent && id === "power")) return;
+    const key = BUTTONS.find((b) => b.id === id)?.key;
     try {
-      if (call) await this._hass.callService(...call);
-      else await this._ws(wakeMessage(ent));
+      if (id === "power") {
+        const on = this._hass.states[tv.power]?.state === "on";
+        await this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: tv.power });
+      } else if (key) await this._ws({ type: "zenboard/key", tv: tv.id, key });
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
@@ -273,7 +270,6 @@ class ZenboardPanel extends HTMLElement {
     const d = tv.doorbell, ids = (...domains) => Object.keys(this._hass.states).filter((id) => domains.includes(id.split(".")[0])).sort();
     const list = (name, items) => `<datalist id="${name}-${esc(tv.id)}">${items.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>`;
     const mine = this._dashes.some((x) => x.url_path === d.dashboard);
-    const guess = tv.player_guess, player = d.player || guess;
     return `
         <p class="muted">${t("When the doorbell rings, this TV shows a dashboard with your cameras.")}</p>
         <form class="doorbell">
@@ -296,19 +292,13 @@ class ZenboardPanel extends HTMLElement {
             <div class="row">
               <label>${t("Turn it off again after (minutes)")}<input name="minutes" type="number" min="1" max="120" value="${d.minutes}" style="width:6em"></label>
             </div>
-            <p class="muted">${t("Pressing any key on the remote keeps the TV on. The TV only wakes up on Wi-Fi, with \"Power On with Mobile\" on in its network settings.")}</p>
+            <p class="muted">${t("Pressing any key on the remote keeps the TV on. On Wi-Fi the TV only wakes up with \"Power On with Mobile\" on in its network settings.")}</p>
           </div>
           <div class="step">
             <h3>${t("3. If the TV is on")}</h3>
             <label class="check"><input type="checkbox" name="when_on" ${d.when_on ? "checked" : ""}>${t("Switch to the dashboard, over whatever is playing")}</label>
             <p class="muted">${t("The Back key returns to the app that was open.")}</p>
           </div>
-          <details ${player ? "" : "open"}>
-            <summary>${t("TV media player")}: <b>${esc(player || t("not found"))}</b>${!d.player && guess ? ` (${t("found automatically")})` : ""}</summary>
-            <p class="muted">${t("Zen Board turns the TV on and off through its media player in Home Assistant, so the TV needs a Home Assistant integration (for Samsung: Samsung Smart TV). Leave empty to find it automatically.")}</p>
-            <label>${t("Media player")}<input name="player" list="player-${esc(tv.id)}" value="${esc(d.player)}"
-              placeholder="${esc(guess || "media_player.tv")}" style="width:16em"></label>${list("player", ids("media_player"))}
-          </details>
           <div class="row" style="margin-top:12px">
             <button>${t("Save doorbell")}</button>
             <button type="button" class="ghost ring">${t("Ring now")}</button>
@@ -322,7 +312,7 @@ class ZenboardPanel extends HTMLElement {
     const f = new FormData(ev.target);
     try {
       await this._ws({ type: "zenboard/update", tv: tv.id, doorbell: {
-        entity: f.get("entity").trim(), player: f.get("player").trim(), dashboard: f.get("dashboard"),
+        entity: f.get("entity").trim(), dashboard: f.get("dashboard"),
         minutes: Number(f.get("minutes")), when_off: !!f.get("when_off"), when_on: !!f.get("when_on"),
       } });
       this._load(t('Doorbell of "{name}" saved.', { name: tv.name }));

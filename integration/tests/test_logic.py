@@ -110,13 +110,25 @@ def test_slugs():
 def test_clean_doorbell():
     c = L.clean_doorbell({"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
                           "minutes": 3, "when_off": True})
-    assert c == {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
-                 "minutes": 3, "when_off": True, "when_on": False}
+    assert c == {"entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+                 "minutes": 3, "when_off": True, "when_on": False}  # `player` (tabs before 0.4.0) is dropped
     assert L.clean_doorbell({}) == L.DOORBELL_DEFAULT
-    for bad in ({"player": "light.x"}, {"entity": "switch.x"}, {"dashboard": "../x"}, {"minutes": 0},
+    for bad in ({"entity": "switch.x"}, {"dashboard": "../x"}, {"minutes": 0},
                 {"minutes": True}, {"when_on": "yes"}, []):
         with pytest.raises(ValueError):
             L.clean_doorbell(bad)
+
+
+def test_tv_power_helpers():
+    assert L.clean_mac("00-11-22-33-44-AA") == "00:11:22:33:44:aa"
+    assert [L.clean_mac(v) for v in ("", None, "00:00:00:00:00:00", "00:11:22:33:44", "zz:11:22:33:44:55")] == [None] * 5
+    assert L.remember(["b", "c"], "a", None, "c") == ["a", "c", "b"]
+    assert L.remember(["1", "2", "3", "4"], "5") == ["5", "1", "2", "3"]
+    assert L.powered({"PowerState": "on"}) and L.powered({}) and not L.powered({"PowerState": "standby"})
+    assert not L.powered(None)
+    assert L.magic_packet("00:11:22:33:44:55") == b"\xff" * 6 + bytes([0, 0x11, 0x22, 0x33, 0x44, 0x55]) * 16
+    assert L.key_message("KEY_POWER")["params"]["DataOfCmd"] == "KEY_POWER"
+    assert L.launch_message("A.b")["params"]["data"]["appId"] == "A.b"
 
 
 def test_doorbell_rings_on_the_right_changes():
