@@ -3,7 +3,7 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
-## Unreleased
+## 0.6.0
 
 - **Dashboard Calls** (pt-BR: **Chamar Painel**) replace the Doorbell: a TV can have several, each with a name, an
   optional entity (now also `alarm_control_panel` and `input_button`) and its dashboard. Any of them can also be called
