@@ -353,7 +353,9 @@ async def test_power_switch_remote_and_net(hass, hass_client_no_auth, hass_ws_cl
     assert (await admin.receive_json())["success"]
     await hass.async_block_till_done()
     assert hass.states.get(power) is None
-    assert await hass.config_entries.async_unload(entry.entry_id)  # stops the switch platform's polling
+    await tv.close()  # the unlinked TV's socket would keep its heartbeat timer
+    await admin.close()
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 def zb_tv(hass, tv_id):
