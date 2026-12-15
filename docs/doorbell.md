@@ -1,5 +1,7 @@
 # Doorbell: show a dashboard with the cameras when it rings
 
+![The Doorbell tab of the Zen Board panel](img/panel-doorbell.png)
+
 Per TV, in the Zen Board tab (its own **Doorbell** card under the TV, in three steps). It needs a doorbell entity. Zen Board turns the
 TV on and off and opens its app by itself (see [tv-power.md](tv-power.md)): no media player or other integration.
 
