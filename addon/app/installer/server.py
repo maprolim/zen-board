@@ -168,7 +168,10 @@ async def guard(request: web.Request, handler):
     inst.last_activity = time.monotonic()
     inst.busy += 1
     try:
-        return await handler(request)
+        response = await handler(request)
+        if request.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"  # a new add-on version must not run the old script
+        return response
     except InstallerError as err:
         return json_error(err)
     finally:

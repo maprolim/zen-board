@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- Sign in to Samsung: the helper command no longer hangs or stops when the browser opens an idle or aborted
+  connection to `localhost:4794` before the real answer (Chrome and Edge do this). Both the PowerShell and the
+  Python helper now ignore such connections, and tell you if Home Assistant did not accept the sign-in.
+- The Copy button now copies inside Home Assistant's iframe and on plain http pages (it did nothing there but said
+  "Copied"). The page script is no longer served from the browser cache after an update.
+
 ## 0.1.2
 
 - The add-on's own version next to the title (from the Supervisor build, not hard-coded).

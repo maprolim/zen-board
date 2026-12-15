@@ -333,6 +333,24 @@ async function loadRelease() {
   renderTvs();
 }
 
+// The installer runs in an iframe, often over plain http: the Clipboard API may be missing or refused there,
+// so copy with a selected textarea first (synchronous, inside the click) and the API only as a fallback.
+function copyText(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.cssText = "position:fixed;opacity:0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { /* try the API */ }
+  area.remove();
+  if (!ok && window.isSecureContext && navigator.clipboard) {
+    navigator.clipboard.writeText(text).catch(() => {});
+    ok = true;
+  }
+  return ok;
+}
+
 async function startSignin() {
   const box = $("#signin-box");
   box.className = "";
@@ -406,8 +424,7 @@ function wire() {
   $("#signin-box").addEventListener("click", (e) => {
     const id = e.target.dataset?.copy;
     if (!id) return;
-    navigator.clipboard?.writeText($("#" + id).textContent);
-    e.target.textContent = t("copied");
+    if (copyText($("#" + id).textContent)) e.target.textContent = t("copied");
   });
   $("#show-import").addEventListener("click", () => $("#import-box").classList.toggle("hidden"));
   $("#show-export").addEventListener("click", () => $("#export-box").classList.toggle("hidden"));
