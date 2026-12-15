@@ -3,7 +3,7 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
-## Unreleased
+## 0.5.0
 
 - **Doorbell**: an alert no longer lingers after the TV is switched off (Zen Board's Power switch, or the remote). The next
   ring turns the TV off at the end again.
