@@ -79,7 +79,7 @@ Setup, measurements and limits: [docs/camera-video.md](docs/camera-video.md).
 - `custom:` cards do not run on the TV; only the ones above are redrawn.
 - Locks, covers, valves, sirens and alarms only act with an explicit `tap_action` in the card.
 - Doorbell: when it rings, the TV turns on (or switches) to a dashboard with the cameras. See [docs/doorbell.md](docs/doorbell.md).
-- Camera video: smooth only with Frigate; other cameras get a steadier but delayed picture, or a slow one. See [Camera video](#camera-video).
+- Camera video: smooth only with Frigate; other cameras get MJPEG, a few frames per second. See [Camera video](#camera-video).
 - Samsung developer certificates last about one year; the installer warns 30 days before and reinstalls with new ones.
 - A factory reset of the TV removes developer mode and the app.
 - Home Assistant Container or Core (no add-ons): the TV app must be signed and installed by hand.

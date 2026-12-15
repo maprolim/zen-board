@@ -9,9 +9,9 @@ is just slower.
 | You have in Home Assistant | The card plays | Frame rate | Behind live | Notes |
 |---|---|---|---|---|
 | **Frigate add-on + Frigate integration**, camera stream up to 1080p (or a `<camera>_sub` stream) | **go2rtc MSE** through the integration's proxy | the camera's own: 10 to 15 fps measured | about 0.5 s | The only smooth path. No port exposed, no change to Frigate |
-| Frigate, camera stream above 1080p and no `_sub` stream | MJPEG | about 2 fps measured | under 1 s | The TV's decoder does 0 to 2 fps above 1080p, so the card gives up on that stream. Fix: a `<camera>_sub` stream (see below) |
-| Frigate integration, but go2rtc stream missing or Frigate down | MJPEG | about 2 fps | under 1 s | After a failed start the card falls back by itself |
-| **No Frigate**: generic, ONVIF or cloud cameras | **MJPEG** (`/api/camera_proxy_stream`) | depends on the camera (2 fps measured on a Frigate camera) | under 1 s | Works everywhere. WebRTC from Home Assistant does not play on this TV (see the table below) |
+| Frigate, camera stream above 1080p and no `_sub` stream | MJPEG | about 2 fps measured | not measured | The TV's decoder does 0 to 2 fps above 1080p, so the card gives up on that stream. Fix: a `<camera>_sub` stream (see below) |
+| Frigate integration, but go2rtc stream missing or Frigate down | MJPEG | about 2 fps | not measured | After a failed start the card falls back by itself |
+| **No Frigate**: generic, ONVIF or cloud cameras | **MJPEG** (`/api/camera_proxy_stream`) | depends on the camera (2 fps measured on a Frigate camera) | not measured | Works everywhere. WebRTC from Home Assistant does not play on this TV (see the table below) |
 | More cameras than `max_live_video`, or a camera scrolled off screen | Snapshots | a new picture about twice a second | | Needs no decoder |
 
 Fallback order: Frigate MSE, then MJPEG, then snapshots. After three smooth-video failures in a row the card stays on
