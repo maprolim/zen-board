@@ -5,6 +5,8 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Doorbell**: an alert no longer lingers after the TV is switched off (Zen Board's Power switch, or the remote). The next
+  ring turns the TV off at the end again.
 - **Remote entity**: each TV gets `remote.<tv>_remote`; `remote.send_command` presses Samsung keys from any automation,
   script or dashboard (the Zen Board tab uses it too). See [docs/remote.md](docs/remote.md).
 - **Remote tab**: new layout with play/pause, guide and a numeric keypad.

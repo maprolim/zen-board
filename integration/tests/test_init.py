@@ -416,3 +416,23 @@ async def test_second_ring_restarts_the_timer(hass, hass_client_no_auth, hass_ws
         await zb.ring(tv_id)
     assert timer.call_args.args[:2] == (tv_id, 120) and zb.timers[tv_id] is not first
     assert zb.show[tv_id]["auto_off"] is True
+
+
+async def test_alert_ends_when_the_tv_is_switched_off(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    import custom_components.zenboard as zenboard
+
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
+    zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    await hass.async_block_till_done()
+    fake_tv.on = True
+    await zb.ring(tv_id)  # case B: the TV was on
+    assert zb.show[tv_id]["auto_off"] is False
+    await hass.services.async_call("switch", "turn_off", {"entity_id": zb.power_entity(tv_id)}, blocking=True)
+    assert tv_id not in zb.show  # no stale alert after the power switch
+
+    # The TV went off by other means (remote): the next ring still turns it off at the end.
+    fake_tv.on = True
+    await zb.ring(tv_id)
+    fake_tv.on = False
+    await zb.ring(tv_id)
+    assert zb.show[tv_id]["auto_off"] is True

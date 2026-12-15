@@ -271,7 +271,8 @@ class ZenBoard:
         if not (c["when_on"] if on else c["when_off"]) and not was:
             return
         # A TV woken by an earlier ring is "on" by now but is still case A: it turns off at the end.
-        auto_off = was["auto_off"] if was else not on
+        # A TV that is off while a case B alert is "up" was switched off meanwhile (its socket lingers): that alert is stale.
+        auto_off = bool(was and was["auto_off"]) or not on
         if not was:
             self.fetched.discard(tv_id)
         self.show[tv_id] = {"dashboard": c["dashboard"], "auto_off": auto_off}
