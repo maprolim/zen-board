@@ -234,6 +234,15 @@ def powered(device: dict | None) -> bool:
     return device is not None and device.get("PowerState", "on") == "on"
 
 
+def normalize_key(name: str) -> str:
+    """`volup`, `VOLUP` and `KEY_VOLUP` all mean the Samsung key KEY_VOLUP. ValueError for anything else."""
+    key = str(name).strip().upper().replace(" ", "_")
+    key = key if key.startswith("KEY_") else f"KEY_{key}"
+    if not re.fullmatch(r"KEY_[A-Z0-9_]{1,30}", key):
+        raise ValueError(f"invalid key name: {name!r}")
+    return key
+
+
 def key_message(key: str) -> dict:
     return {"method": "ms.remote.control",
             "params": {"Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"}}

@@ -128,6 +128,10 @@ def test_tv_power_helpers():
     assert not L.powered(None)
     assert L.magic_packet("00:11:22:33:44:55") == b"\xff" * 6 + bytes([0, 0x11, 0x22, 0x33, 0x44, 0x55]) * 16
     assert L.key_message("KEY_POWER")["params"]["DataOfCmd"] == "KEY_POWER"
+    assert [L.normalize_key(k) for k in ("volup", "KEY_VOLUP", " Vol Up ", "5")] == ["KEY_VOLUP", "KEY_VOLUP", "KEY_VOL_UP", "KEY_5"]
+    for bad in ("", "KEY_", "a-b", "KEY_" + "X" * 31):
+        with pytest.raises(ValueError):
+            L.normalize_key(bad)
     assert L.launch_message("A.b")["params"]["data"]["appId"] == "A.b"
 
 

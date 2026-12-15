@@ -49,7 +49,7 @@ LAUNCH_TRIES = 25  # a TV woken by Wake-on-LAN answers in ~10 s, the app starts 
 LAUNCH_EVERY = 4  # seconds
 GRACE = 30  # seconds the TV app may be away before the doorbell dashboard is dropped
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
-PLATFORMS = ["switch"]
+PLATFORMS = ["switch", "remote"]
 WAKE_TRIES = 20  # Wake-on-LAN packets before giving up: a TV off for hours can miss the first ones
 WAKE_EVERY = 3  # seconds
 
@@ -66,6 +66,7 @@ class ZenBoard:
         self.timers: dict[str, callable] = {}  # tv_id -> cancel of its auto-off (or grace) timer
         self.unsubs: list = []
         self.add_power = None  # set by switch.py: adds the power switch of a newly linked TV
+        self.add_remote = None  # set by remote.py: adds the remote entity of a newly linked TV
         self.remote_lock = asyncio.Lock()  # one remote connection at a time: the TV asks to allow each new one
 
     @callback
@@ -101,6 +102,7 @@ class ZenBoard:
             "effective": effective_profile(tv["profile"], tv["overrides"]),
             "connected": self.connected(tv_id), "doorbell": tv.get("doorbell", DOORBELL_DEFAULT),
             "ringing": tv_id in self.show, "power": self.power_entity(tv_id),
+            "remote": er.async_get(self.hass).async_get_entity_id("remote", DOMAIN, f"{tv_id}_remote"),
         }
 
     def power_entity(self, tv_id: str) -> str | None:
@@ -335,6 +337,8 @@ class ZenBoard:
             }
             if self.add_power:
                 self.add_power(tv_id)
+            if self.add_remote:
+                self.add_remote(tv_id)
         self.learn(tv_id, [p.ip])
         # One non-admin, local-only user per TV: unlinking deletes it, which revokes its token.
         user = await self.hass.auth.async_create_user(
@@ -364,7 +368,7 @@ class ZenBoard:
         await self._remove_user(tv["user_id"])
         devices = dr.async_get(self.hass)
         if dev := devices.async_get_device({(DOMAIN, tv_id)}):
-            devices.async_remove_device(dev.id)  # and its power switch
+            devices.async_remove_device(dev.id)  # and its power switch and remote
 
     async def _remove_user(self, user_id: str) -> None:
         if user := await self.hass.auth.async_get_user(user_id):
@@ -466,7 +470,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
         for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_report, ws_profile, ws_profile_subscribe,
-                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_key, ws_net):
+                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_net):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -685,20 +689,6 @@ async def ws_doorbell_test(hass, connection, msg):
     if zb := _zb(hass, connection, msg):
         await zb.ring(msg["tv"])
         connection.send_result(msg["id"])
-
-
-@websocket_api.websocket_command(
-    {vol.Required("type"): "zenboard/key", vol.Required("tv"): str, vol.Required("key"): vol.Match(r"^KEY_[A-Z0-9_]{1,30}$")}
-)
-@websocket_api.require_admin
-@websocket_api.async_response
-async def ws_key(hass, connection, msg):
-    """The tab's remote: one key press, sent by Zen Board on the TV's remote channel."""
-    if zb := _zb(hass, connection, msg):
-        if await zb.remote(msg["tv"], [key_message(msg["key"])]):
-            connection.send_result(msg["id"])
-        else:
-            connection.send_error(msg["id"], "unreachable", "the TV did not take the key")
 
 
 @websocket_api.websocket_command(
