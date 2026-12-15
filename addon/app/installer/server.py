@@ -38,9 +38,11 @@ class Installer:
         self.signins = SignIns(self.certs)
         self.state_path = data / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {"tvs": {}}
+        self.migrate()
         self.lock = asyncio.Lock()  # one sdb session at a time (sdbd takes one connection)
         self.last_activity = time.monotonic()
         self.busy = 0
+        self.steps: dict[str, str] = {}  # what each TV is doing now, for the UI ("read", "sign", "send")
         self.session: aiohttp.ClientSession | None = None
         key = data / "sdbkey.pem"
         if not key.exists():
@@ -54,18 +56,69 @@ class Installer:
     def save_state(self) -> None:
         self.state_path.write_text(json.dumps(self.state, indent=1))
 
+    def migrate(self) -> None:
+        """TVs used to be keyed by IP: key them by DUID and merge the entries of one TV (one per address it had)."""
+        tvs: dict[str, dict] = {}
+        for key, entry in self.state["tvs"].items():
+            entry.setdefault("ip", key)
+            entry.setdefault("ips", [entry["ip"]])
+            entry["id"] = entry.get("duid") or key
+            other = tvs.get(entry["id"])
+            tvs[entry["id"]] = merge_entries(other, entry) if other else entry
+        if tvs != self.state["tvs"]:
+            self.state["tvs"] = tvs
+            self.save_state()
+
+    def find(self, key: str) -> dict | None:
+        """A TV by its id (DUID, or IP before the first check) or by any address it has had."""
+        tvs = self.state["tvs"]
+        return tvs.get(key) or next((e for e in tvs.values() if key in e["ips"]), None)
+
     def remember(self, ip: str, **fields: object) -> dict:
-        entry = self.state["tvs"].setdefault(ip, {"ip": ip})
-        entry.update({k: v for k, v in fields.items() if v not in (None, "")} | {"seen": datetime.now(UTC).isoformat()})
+        """Record what `ip` told us; `ip` becomes the TV's current address. Learning the DUID re-keys the entry."""
+        tvs = self.state["tvs"]
+        entry = self.find(ip)
+        if entry and entry.get("duid") and fields.get("duid") and entry["duid"] != fields["duid"]:
+            # The address now belongs to another TV: let go of it here instead of overwriting this TV's identity.
+            entry["ips"].remove(ip)
+            if entry["ip"] == ip:
+                entry["ip"] = entry["ips"][0] if entry["ips"] else ip
+            if not entry["ips"]:
+                self.state["tvs"].pop(entry["id"], None)
+            entry = None
+        entry = entry or {"id": ip, "ips": []}
+        entry.update({k: v for k, v in fields.items() if v not in (None, "")} | {"ip": ip, "seen": datetime.now(UTC).isoformat()})
+        entry["ips"] = [ip, *(a for a in entry["ips"] if a != ip)]
+        tvs.pop(entry["id"], None)
+        entry["id"] = entry.get("duid") or entry["id"]
+        if entry["id"] in tvs:
+            entry = merge_entries(tvs[entry["id"]], entry)
+        tvs[entry["id"]] = entry
         self.save_state()
         return entry
 
+    async def probe_tv(self, key: str) -> tv.TvInfo:
+        """Probe the TV's current address, then the others it has had; remember the one that answers."""
+        entry = self.find(key)
+        info = None
+        for ip in entry["ips"] if entry else [key]:
+            info = await tv.probe(self.session, ip)
+            # An older address may have been given to another TV: adopt it only when name and model still match.
+            if info.reachable and (not entry or ip == entry["ip"] or (info.name, info.model) == (entry.get("name", ""), entry.get("model", ""))):
+                self.remember(ip, name=info.name, model=info.model, link=info.link)
+                return info
+        if entry:
+            info.ip, info.name, info.model = entry["ip"], entry.get("name", entry["ip"]), entry.get("model", "")
+        return info
+
     def merged(self, info: tv.TvInfo) -> dict:
         """REST facts plus what sdb told us earlier (DUID, installed version)."""
-        known = self.state["tvs"].get(info.ip, {})
+        known = self.find(info.ip) or {}
         out = info.as_json()
-        for key in ("duid", "tizen", "installed_version"):
+        for key in ("duid", "tizen", "installed_version", "link"):
             out[key] = out.get(key) or known.get(key)
+        out["id"] = known.get("id", info.ip)
+        out["ips"] = known.get("ips", [info.ip])
         duids = (self.certs.summary().get("distributor") or {}).get("duids", [])
         out["covered"] = bool(out["duid"]) and out["duid"] in duids
         return out
@@ -85,6 +138,12 @@ class Installer:
         rel = await release.latest(self.session, self.options.get("release_repo", "maprolim/zen-board"), self.options.get("app_channel", "stable"))
         data = await release.download(self.session, rel, self.data / "releases")
         return data, release.check_package(data)
+
+
+def merge_entries(a: dict, b: dict) -> dict:
+    """One TV seen at two addresses: the newest entry's facts and address win; both address lists are kept."""
+    old, new = sorted((a, b), key=lambda e: e.get("seen", ""))
+    return {**old, **new, "ips": [*new["ips"], *(x for x in old["ips"] if x not in new["ips"])]}
 
 
 def json_error(err: InstallerError) -> web.Response:
@@ -154,25 +213,19 @@ async def latest_release(request: web.Request) -> web.Response:
 
 @routes.get("/api/tvs")
 async def list_tvs(request: web.Request) -> web.Response:
-    """Known TVs plus, with `?discover=1`, the ones answering SSDP now."""
+    """Known TVs (one each, however many addresses they had) plus, with `?discover=1`, the ones answering SSDP now."""
     inst: Installer = request.app[INST]
-    ips = set(inst.state["tvs"])
     if request.query.get("discover") == "1":
         try:
-            ips |= await tv.ssdp_search()
+            found = await tv.ssdp_search()
         except OSError as err:
             _LOGGER.warning("SSDP search failed: %s", err)
-    infos = await asyncio.gather(*(tv.probe(inst.session, ip) for ip in sorted(ips)))
-    out = []
-    for info in infos:
-        if info.reachable:
-            inst.remember(info.ip, name=info.name, model=info.model)
-        elif info.ip not in inst.state["tvs"]:
-            continue
-        else:
-            info.name = inst.state["tvs"][info.ip].get("name", info.ip)
-        out.append(inst.merged(info))
-    return web.json_response({"tvs": out})
+            found = set()
+        for ip in sorted(found):
+            if not inst.find(ip):
+                await inst.probe_tv(ip)  # remembers it when it answers
+    infos = await asyncio.gather(*(inst.probe_tv(key) for key in list(inst.state["tvs"])))
+    return web.json_response({"tvs": [inst.merged(info) for info in infos]})
 
 
 @routes.post("/api/tvs")
@@ -183,25 +236,27 @@ async def add_tv(request: web.Request) -> web.Response:
         ipaddress.IPv4Address(ip)
     except ValueError as err:
         raise InstallerError("bad_ip", "Type the TV's IPv4 address, e.g. 192.168.1.50") from err
-    info = await tv.probe(inst.session, ip)
+    info = await inst.probe_tv(ip)
     if not info.reachable:
         raise InstallerError("tv_unreachable", f"No Samsung TV answers at {ip} (is it on?)")
-    inst.remember(ip, name=info.name, model=info.model)
     return web.json_response(inst.merged(info))
 
 
 @routes.delete("/api/tvs/{ip}")
 async def forget_tv(request: web.Request) -> web.Response:
+    """`{ip}` is the TV's `id` or any address it has had."""
     inst: Installer = request.app[INST]
-    inst.state["tvs"].pop(request.match_info["ip"], None)
-    inst.save_state()
+    entry = inst.find(request.match_info["ip"])
+    if entry:
+        inst.state["tvs"].pop(entry["id"])
+        inst.save_state()
     return web.json_response({"ok": True})
 
 
-async def ready_tv(inst: Installer, ip: str) -> tv.TvInfo:
-    info = await tv.probe(inst.session, ip)
+async def ready_tv(inst: Installer, key: str) -> tv.TvInfo:
+    info = await inst.probe_tv(key)
     if not info.reachable:
-        raise InstallerError("tv_unreachable", f"The TV at {ip} does not answer (is it on?)")
+        raise InstallerError("tv_unreachable", f"The TV at {info.ip} does not answer (is it on?)")
     if not info.developer_mode:
         raise InstallerError("dev_mode_off", "Developer Mode is off on this TV", host_ip=info.host_ip)
     if not info.developer_ip_ok:
@@ -214,17 +269,27 @@ async def ready_tv(inst: Installer, ip: str) -> tv.TvInfo:
     return info
 
 
+@routes.get("/api/tvs/{ip}/progress")
+async def progress(request: web.Request) -> web.Response:
+    """What the running check or install is doing: `{step: "probe"|"read"|"sign"|"send"|null}`."""
+    return web.json_response({"step": request.app[INST].steps.get(request.match_info["ip"])})
+
+
 @routes.post("/api/tvs/{ip}/check")
 async def check_tv(request: web.Request) -> web.Response:
     """Read the DUID, Tizen version and installed Zen Board version over sdb."""
     inst: Installer = request.app[INST]
-    ip = request.match_info["ip"]
-    info = await ready_tv(inst, ip)
-    async with inst.lock:
-        facts = await tv.inspect(ip, inst.sdb_key)
+    key = request.match_info["ip"]
+    inst.steps[key] = "probe"
+    try:
+        info = await ready_tv(inst, key)
+        inst.steps[key] = "read"
+        async with inst.lock:
+            facts = await tv.inspect(info.ip, inst.sdb_key)
+    finally:
+        inst.steps.pop(key, None)
     info.duid, info.tizen, info.installed_version = facts["duid"] or "", facts["tizen"] or "", facts["installed_version"]
-    inst.remember(ip, name=info.name, model=info.model, duid=info.duid, tizen=info.tizen)
-    inst.state["tvs"][ip]["installed_version"] = info.installed_version
+    inst.remember(info.ip, name=info.name, model=info.model, duid=info.duid, tizen=info.tizen)["installed_version"] = info.installed_version
     inst.save_state()
     return web.json_response(inst.merged(info))
 
@@ -233,23 +298,31 @@ async def check_tv(request: web.Request) -> web.Response:
 async def install_tv(request: web.Request) -> web.Response:
     """Install or update the app. Body: {"source": "release"|"upload", "replace": bool, "launch": bool}."""
     inst: Installer = request.app[INST]
-    ip = request.match_info["ip"]
     body = await request.json() if request.can_read_body else {}
-    info = await ready_tv(inst, ip)
-    wgt, version = await inst.package(str(body.get("source", "release")))
-    lines: list[str] = [f"Zen Board {version}"]
-    async with inst.lock:
-        try:
-            facts = await tv.install(ip, inst.sdb_key, wgt, inst.certs.load(), replace=bool(body.get("replace")), log=lines.append)
-        except InstallerError as err:
-            err.details["log"] = lines
-            raise
-        if body.get("launch", True):
-            await tv.launch(ip, inst.sdb_key)
+    key = request.match_info["ip"]
+    lines: list[str] = []
+    inst.steps[key] = "probe"
+    try:
+        info = await ready_tv(inst, key)
+        ip = info.ip
+        inst.steps[key] = "download"
+        wgt, version = await inst.package(str(body.get("source", "release")))
+        lines.append(f"Zen Board {version}")
+        async with inst.lock:
+            try:
+                facts = await tv.install(ip, inst.sdb_key, wgt, inst.certs.load(), replace=bool(body.get("replace")), log=lines.append, step=lambda name: inst.steps.__setitem__(key, name))
+            except InstallerError as err:
+                err.details["log"] = lines
+                raise
+            if body.get("launch", True):
+                inst.steps[key] = "launch"
+                await tv.launch(ip, inst.sdb_key)
+    finally:
+        inst.steps.pop(key, None)
     for line in lines:
         _LOGGER.info("%s: %s", ip, line)
-    inst.remember(ip, name=info.name, model=info.model, duid=facts["duid"], tizen=facts["tizen"], installed_at=datetime.now(UTC).isoformat())
-    inst.state["tvs"][ip]["installed_version"] = facts["installed_version"]
+    entry = inst.remember(ip, name=info.name, model=info.model, duid=facts["duid"], tizen=facts["tizen"], installed_at=datetime.now(UTC).isoformat())
+    entry["installed_version"] = facts["installed_version"]
     inst.save_state()
     return web.json_response({"ok": True, "version": version, "log": lines, "tv": inst.merged(info)})
 
@@ -300,8 +373,8 @@ async def start_signin(request: web.Request) -> web.Response:
     """Start a Samsung sign-in for the checked TVs; returns the helper commands to run."""
     inst: Installer = request.app[INST]
     body = await request.json() if request.can_read_body else {}
-    ips = body.get("tvs") or list(inst.state["tvs"])
-    duids = [inst.state["tvs"].get(ip, {}).get("duid") for ip in ips]
+    keys = body.get("tvs") or list(inst.state["tvs"])
+    duids = [(inst.find(key) or {}).get("duid") for key in keys]
     item = inst.signins.start([d for d in duids if d])
     lan = tv.host_ip_toward("1.1.1.1") or request.host.split(":")[0]
     base = f"http://{lan}:{inst.options.get('port', 8737)}/signin/{item.code}"

@@ -32,11 +32,17 @@
   dt { color: var(--muted); }
   dd { margin: 0; }
   .hidden { display: none; }
+  .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .working, .result { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--code); }
+  .result.ok { border-left: 4px solid var(--ok); } .result.bad { border-left: 4px solid var(--bad); }
+  .tv .row button:first-child:not(.flat):not(.danger) { font-weight: 500; }
 </style>
 </head>
 <body>
 <main>
-  <h1 data-t="title">Zen Board Installer</h1>
+  <h1><span data-t="title">Zen Board Installer</span> <small id="ver" class="muted"></small></h1>
+  <p class="muted" data-t="intro">Zen Board shows your Home Assistant dashboards on your Samsung TV. This add-on installs the Zen Board app on your TV and keeps it up to date: new versions, and renewing the Samsung developer certificates the app needs.</p>
 
   <section>
     <h2 data-t="tvs_title">TVs</h2>

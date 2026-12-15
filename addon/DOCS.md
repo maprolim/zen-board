@@ -1,5 +1,7 @@
 # Zen Board Installer
 
+Zen Board shows your Home Assistant dashboards on your Samsung TV. This add-on installs the Zen Board app on your TV and keeps it up to date: new versions, and renewing the Samsung developer certificates the app needs.
+
 Installs and updates the **Zen Board** app on Samsung Tizen TVs, over the network, from Home Assistant.
 It signs the app with your own Samsung developer certificates and installs it through the TV's developer
 connection (sdb). It needs Home Assistant OS or Supervised (add-ons).
@@ -38,7 +40,9 @@ was set up for Tizen Studio on a PC must be switched to Home Assistant's IP; onl
 ## 3. Find the TV
 
 Press **Search the network** (SSDP), or type the TV's IP and press **Add by IP**. Then press **Check**: it reads
-the TV's ID (DUID) and whether Zen Board is installed. Give the TV a fixed IP in your router if you can.
+the TV's ID (DUID) and whether Zen Board is installed. Once checked, a TV is one row even when its address
+changes (cable to Wi-Fi, a new DHCP lease): the row shows the current address (with "cable" or "Wi-Fi" when the
+TV reports it), the other addresses it has had, and tries them when the current one does not answer. Give the TV a fixed IP in your router if you can.
 
 ## 4. Certificates
 
@@ -80,6 +84,9 @@ a password-protected `.p12` copy. Treat backups and exports as secrets: they hol
 
 - **Install** downloads the latest Zen Board TV release from GitHub, signs it for the TV and installs it
   (a few seconds), then opens it on the TV.
+- While an action runs the TV shows a spinner and the step; afterwards a green or red result line stays until
+  the next action. Installing is one step on the TV, so there is no percentage.
+- **Up to date** replaces the install button when the TV already has the latest release (Reinstall stays).
 - **Update to x.y.z** appears when a newer release exists. The app keeps its link to Home Assistant.
 - **Reinstall** removes the app first. Use it when the TV refuses an update, e.g. the app was signed with
   another author certificate. The TV must be linked again in the Zen Board tab.
@@ -115,9 +122,10 @@ see `GET /addons` on the Supervisor) and waits for `GET /api/status` to answer.
 |---|---|
 | `GET /api/status` | `{api: 1, app_id, addon_version, certificates: {author, distributor}, uploaded_version, channel}`. Each certificate is `null` or `{not_after, days_left, expired, expiring, source, duids?}`. |
 | `GET /api/release` | Latest release on the configured channel: `{tag, version, prerelease}`. |
-| `GET /api/tvs[?discover=1]` | Known TVs; with `discover=1`, also an SSDP search (3 s). Each TV: `{ip, name, model, reachable, developer_mode, developer_ip, host_ip, developer_ip_ok, duid, tizen, installed_version, covered}`. |
+| `GET /api/tvs[?discover=1]` | Known TVs; with `discover=1`, also an SSDP search (3 s). Each TV (one per physical TV): `{id, ip, ips, link, name, model, reachable, developer_mode, developer_ip, host_ip, developer_ip_ok, duid, tizen, installed_version, covered}`. |
 | `POST /api/tvs` `{ip}` | Add a TV by IP (it must answer on port 8001). |
-| `DELETE /api/tvs/<ip>` | Forget a TV. |
+| `DELETE /api/tvs/<ip>` | Forget a TV. `<ip>` here and in the next routes may be the TV's `id` (its DUID once checked, else its IP) or any address it has had. `link` is `"wired"`, `"wireless"` or empty; `ips` lists the known addresses, current first. |
+| `GET /api/tvs/<ip>/progress` | `{step}` of the running check or install (`probe`, `read`, `download`, `sign`, `send`, `launch`), else `null`. |
 | `POST /api/tvs/<ip>/check` | Read DUID, Tizen version and installed Zen Board version over sdb. |
 | `POST /api/tvs/<ip>/install` `{source?: "release"\|"upload", replace?: bool, launch?: bool}` | Sign and install. `replace` uninstalls first if the update is refused. Answers `{ok, version, log: [lines], tv}`. |
 | `POST /api/certs/signin` `{tvs?: [ip]}` | Start a Samsung sign-in for checked TVs. Answers `{code, status, duids, windows, unix}`: the helper commands. |

@@ -38,6 +38,7 @@ class TvInfo:
     developer_mode: bool = False
     developer_ip: str = ""
     host_ip: str = ""  # this machine's address as the TV sees it
+    link: str = ""  # "wired" or "wireless" (Samsung's `networkType`), "" when unknown
     duid: str = ""
     tizen: str = ""
     installed_version: str | None = None
@@ -113,6 +114,8 @@ async def probe(session: aiohttp.ClientSession, ip: str) -> TvInfo:
     info.model = str(device.get("modelName") or "")
     info.developer_mode = str(device.get("developerMode")) == "1"
     info.developer_ip = str(device.get("developerIP") or "")
+    if device.get("networkType") in ("wired", "wireless"):
+        info.link = device["networkType"]
     return info
 
 
@@ -158,6 +161,7 @@ async def install(
     *,
     replace: bool = False,
     log: Callable[[str], None] = lambda line: None,
+    step: Callable[[str], None] = lambda name: None,
 ) -> dict[str, str | None]:
     """Sign `wgt` for this TV and install it; with `replace`, uninstall first if the update is refused."""
     try:
@@ -165,10 +169,12 @@ async def install(
             duid = await sdb.duid()
             facts = await sdb.capability()
             log(f"TV {ip}: Tizen {facts.get('platform_version', '?')}, DUID {duid}")
+            step("sign")
             check_usable(certs, duid)
             assert certs.author and certs.distributor
             signed = await asyncio.to_thread(sign_wgt, wgt, certs.author, certs.distributor)
             log(f"Signed ({len(signed)} bytes)")
+            step("send")  # pushing the package and installing it happen in one sdb call
             try:
                 await sdb.install(signed, APP_ID, device_profile=certs.device_profile, on_line=log)
             except SdbError as err:
