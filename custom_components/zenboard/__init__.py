@@ -20,7 +20,8 @@ from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.components import frontend, network, panel_custom, websocket_api
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
@@ -33,8 +34,8 @@ from homeassistant.util.network import is_local
 
 from . import samsung
 from .logic import (
-    DOORBELL_DEFAULT, PROTOCOL, LinkError, Pairing, clean_doorbell, clean_mac, clean_overrides, clean_profile,
-    effective_profile, key_message, launch_message, magic_packet, powered, rang, remember, unique_slug,
+    PROTOCOL, LinkError, Pairing, called, clean_calls, clean_mac, clean_overrides, clean_profile, effective_profile,
+    find_call, key_message, launch_message, magic_packet, migrate_doorbell, powered, remember, unique_slug,
 )
 
 DOMAIN = "zenboard"
@@ -47,7 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 APP_ID = "ZenBoardTV.ZenBoard"  # tv/config.xml
 LAUNCH_TRIES = 25  # a TV woken by Wake-on-LAN answers in ~10 s, the app starts a few seconds later
 LAUNCH_EVERY = 4  # seconds
-GRACE = 30  # seconds the TV app may be away before the doorbell dashboard is dropped
+GRACE = 30  # seconds the TV app may be away before the calling dashboard is dropped
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
 PLATFORMS = ["switch", "remote"]
 WAKE_TRIES = 20  # Wake-on-LAN packets before giving up: a TV off for hours can miss the first ones
@@ -61,8 +62,8 @@ class ZenBoard:
         self.tvs: dict[str, dict] = {}
         self.pairing = Pairing()
         self.online: dict[str, int] = {}  # tv_id -> profile subscriptions held by the TV itself
-        self.show: dict[str, dict] = {}  # tv_id -> {"dashboard", "auto_off"}: the doorbell dashboard is on screen
-        self.fetched: set[str] = set()  # tv_id whose app read the profile since the doorbell rang: it is drawing it
+        self.show: dict[str, dict] = {}  # tv_id -> {"name", "dashboard", "auto_off"}: a calling dashboard is on screen
+        self.fetched: set[str] = set()  # tv_id whose app read the profile since it was called: it is drawing it
         self.timers: dict[str, callable] = {}  # tv_id -> cancel of its auto-off (or grace) timer
         self.unsubs: list = []
         self.add_power = None  # set by switch.py: adds the power switch of a newly linked TV
@@ -82,13 +83,16 @@ class ZenBoard:
         return {
             "protocol": PROTOCOL, "tv": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
             "connected": self.connected(tv_id), **effective_profile(tv["profile"], tv["overrides"]),
-            # While the doorbell rings: the dashboard to show instead of `dashboard`, and whether a key press keeps the TV on.
+            # While a Calling Dashboard is up: the dashboard to show instead of `dashboard`, and whether a key press keeps
+            # the TV on. The key keeps its 0.5.0 name: the TV app reads it, and the app is not reinstalled for this.
             "doorbell": (self.show.get(tv_id) or {}).get("dashboard"),
             "auto_off": bool((self.show.get(tv_id) or {}).get("auto_off")),
         }
 
     async def load(self) -> None:
         self.tvs = ((await self.store.async_load()) or {}).get("tvs", {})
+        if [tv_id for tv_id, tv in self.tvs.items() if migrate_doorbell(tv)]:
+            self.save()
 
     @callback
     def save(self) -> None:
@@ -100,8 +104,8 @@ class ZenBoard:
             "id": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
             "linked_at": tv["linked_at"], "profile": tv["profile"], "overrides": tv["overrides"],
             "effective": effective_profile(tv["profile"], tv["overrides"]),
-            "connected": self.connected(tv_id), "doorbell": tv.get("doorbell", DOORBELL_DEFAULT),
-            "ringing": tv_id in self.show, "power": self.power_entity(tv_id),
+            "connected": self.connected(tv_id), "calls": tv.get("calls", []),
+            "showing": (self.show.get(tv_id) or {}).get("name"), "power": self.power_entity(tv_id),
             "remote": er.async_get(self.hass).async_get_entity_id("remote", DOMAIN, f"{tv_id}_remote"),
         }
 
@@ -220,25 +224,26 @@ class ZenBoard:
             self.save()
         return True
 
-    # --- Doorbell: the entity rings -> show its dashboard, waking the TV and opening the app when needed -----
+    # --- Calling Dashboards: an entity changes or the action is called -> show the dashboard, waking the TV and
+    # opening the app when needed. The newest call wins: it replaces what is on screen and restarts the countdown.
 
     def rearm(self) -> None:
-        """Listen to the doorbell entity of every TV that has the feature on. Call after any change of the settings."""
+        """Listen to the entities of every Calling Dashboard that is on. Call after any change of the settings."""
         self.stop(keep_show=True)
-        by_entity: dict[str, list[str]] = {}
+        by_entity: dict[str, list[tuple[str, str]]] = {}
         for tv_id, tv in self.tvs.items():
-            c = tv.get("doorbell") or {}
-            if c.get("entity") and c.get("dashboard") and (c.get("when_on") or c.get("when_off")):
-                by_entity.setdefault(c["entity"], []).append(tv_id)
+            for c in tv.get("calls") or []:
+                if c["entity"] and c["dashboard"] and (c["when_on"] or c["when_off"]):
+                    by_entity.setdefault(c["entity"], []).append((tv_id, c["name"]))
         if not by_entity:
             return
 
         @callback
         def on_change(event) -> None:
             new, old = event.data["new_state"], event.data["old_state"]
-            if new and rang(old and old.state, new.state, new.domain):
-                for tv_id in by_entity[new.entity_id]:
-                    self.hass.async_create_task(self.ring(tv_id))
+            if new and called(old and old.state, new.state, new.domain):
+                for tv_id, name in by_entity[new.entity_id]:
+                    self.hass.async_create_task(self.call(tv_id, name))
 
         self.unsubs.append(async_track_state_change_event(self.hass, list(by_entity), on_change))
 
@@ -261,22 +266,22 @@ class ZenBoard:
                 self.hass.async_create_task(action())
             self.timers[tv_id] = async_call_later(self.hass, seconds, fire)
 
-    async def ring(self, tv_id: str) -> None:
+    async def call(self, tv_id: str, name: str) -> None:
         tv = self.tvs.get(tv_id)
-        c = tv and tv.get("doorbell")
+        c = tv and find_call(tv, name)
         if not c or not c["dashboard"]:
             return
         on = await self.is_on(tv_id)
         was = self.show.get(tv_id)
         if not (c["when_on"] if on else c["when_off"]) and not was:
             return
-        # A TV woken by an earlier ring is "on" by now but is still case A: it turns off at the end.
-        # A TV that is off while a case B alert is "up" was switched off meanwhile (its socket lingers): that alert is stale.
+        # A TV woken by an earlier call is "on" by now but is still case A: it turns off at the end.
+        # A TV that is off while a case B call is "up" was switched off meanwhile (its socket lingers): that call is stale.
         auto_off = bool(was and was["auto_off"]) or not on
         if not was:
             self.fetched.discard(tv_id)
-        self.show[tv_id] = {"dashboard": c["dashboard"], "auto_off": auto_off}
-        if auto_off:  # a new ring restarts the countdown
+        self.show[tv_id] = {"name": c["name"], "dashboard": c["dashboard"], "auto_off": auto_off}
+        if auto_off:  # a new call restarts the countdown, with its own minutes
             self._timer(tv_id, c["minutes"] * 60, lambda: self.finish(tv_id))
         self.changed(tv_id)
         if not on:
@@ -294,25 +299,25 @@ class ZenBoard:
                 launched = await self.remote(tv_id, [launch_message(APP_ID)]) or launched
             else:
                 await self.wake(tv_id)
-            # The app may fail to subscribe while HA is still starting (and never retry): reading the doorbell profile proves it shows.
+            # The app may fail to subscribe while HA is still starting (and never retry): reading the profile proves it shows.
             if launched and (self.connected(tv_id) or tv_id in self.fetched):
                 return
             await asyncio.sleep(LAUNCH_EVERY)
-        _LOGGER.warning("The Zen Board app of TV %s did not connect after the doorbell rang", tv_id)
+        _LOGGER.warning("The Zen Board app of TV %s did not connect after a calling dashboard was called", tv_id)
 
     async def finish(self, tv_id: str) -> None:
         """End of case A: back to the normal dashboard and the TV off."""
         self._timer(tv_id)
         show = self.show.pop(tv_id, None)
-        _LOGGER.debug("Doorbell on %s: time is up, auto-off %s", tv_id, bool(show and show["auto_off"]))
+        _LOGGER.debug("Calling dashboard on %s: time is up, auto-off %s", tv_id, bool(show and show["auto_off"]))
         self.changed(tv_id)
         if show and show["auto_off"] and tv_id in self.tvs:
             await self.turn_off(tv_id)
 
     def dismiss(self, tv_id: str, keep_on: bool = False) -> None:
-        """The TV left the doorbell dashboard (Back), or someone used the remote: no auto-off any more."""
+        """The TV left the calling dashboard (Back), or someone used the remote: no auto-off any more."""
         self._timer(tv_id)
-        _LOGGER.debug("Doorbell on %s: %s", tv_id, "kept on (key pressed)" if keep_on else "dismissed")
+        _LOGGER.debug("Calling dashboard on %s: %s", tv_id, "kept on (key pressed)" if keep_on else "dismissed")
         if keep_on and tv_id in self.show:
             self.show[tv_id]["auto_off"] = False
         else:
@@ -452,7 +457,7 @@ async def hide_tv_dashboards(hass: HomeAssistant, zb: ZenBoard) -> None:
     if (dashboards := _dashboards_collection(hass)) is None:
         _LOGGER.debug("Dashboards collection not found: TV dashboards stay as they are in the sidebar")
         return
-    paths = {p for tv in zb.tvs.values() for p in (tv.get("dashboard"), (tv.get("doorbell") or {}).get("dashboard")) if p}
+    paths = {p for tv in zb.tvs.values() for p in [tv.get("dashboard")] + [c["dashboard"] for c in tv.get("calls") or []] if p}
     for item_id, item in list(dashboards.data.items()):
         if item.get("url_path") in paths and item.get("show_in_sidebar", True):
             await dashboards.async_update_item(item_id, {"show_in_sidebar": False})
@@ -470,7 +475,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(PairView)
         hass.http.register_view(PairStatusView)
         for cmd in (ws_tvs, ws_link, ws_unlink, ws_update, ws_report, ws_profile, ws_profile_subscribe,
-                    ws_doorbell_keep, ws_doorbell_dismiss, ws_doorbell_test, ws_net):
+                    ws_doorbell_keep, ws_doorbell_dismiss, ws_call_test, ws_net):
             websocket_api.async_register_command(hass, cmd)
     # Loaded on every frontend page, so the view type exists without a Lovelace resource.
     frontend.add_extra_js_url(hass, VIEW_JS)
@@ -481,6 +486,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     await hide_tv_dashboards(hass, zb)
     zb.rearm()
+
+    async def call_dashboard(service: ServiceCall) -> None:
+        """Shows the Calling Dashboard of that name on every TV that has one (voice, scripts, automations)."""
+        name = service.data["name"]
+        tvs = [tv_id for tv_id, tv in zb.tvs.items() if find_call(tv, name)]
+        if not tvs:
+            raise ServiceValidationError(f"No TV has a calling dashboard named {name!r}")
+        await asyncio.gather(*(zb.call(tv_id, name) for tv_id in tvs))
+
+    hass.services.async_register(DOMAIN, "call_dashboard", call_dashboard, vol.Schema({vol.Required("name"): str}))
     return True
 
 
@@ -488,6 +503,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     frontend.async_remove_panel(hass, DOMAIN)
+    hass.services.async_remove(DOMAIN, "call_dashboard")
     frontend.remove_extra_js_url(hass, VIEW_JS)
     if zb := hass.data.pop(DOMAIN, None):
         zb.stop()
@@ -553,7 +569,7 @@ async def ws_unlink(hass, connection, msg):
     {vol.Required("type"): "zenboard/update", vol.Required("tv"): str,
      vol.Optional("name"): vol.All(str, vol.Length(1, 40)),
      vol.Optional("dashboard"): vol.Any(None, str),
-     vol.Optional("overrides"): dict, vol.Optional("doorbell"): dict}
+     vol.Optional("overrides"): dict, vol.Optional("calls"): list}
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -567,8 +583,8 @@ async def ws_update(hass, connection, msg):
         connection.send_error(msg["id"], "invalid", str(err))
         return
     try:
-        if "doorbell" in msg:
-            tv["doorbell"] = clean_doorbell(msg["doorbell"])
+        if "calls" in msg:
+            tv["calls"] = clean_calls(msg["calls"])
     except ValueError as err:
         connection.send_error(msg["id"], "invalid", str(err))
         return
@@ -580,7 +596,7 @@ async def ws_update(hass, connection, msg):
         await hass.auth.async_update_user(user, name=f"Zen Board · {msg['name']}")
     zb.save()
     zb.rearm()
-    if msg.get("dashboard") or "doorbell" in msg:  # also an existing dashboard the tab reuses for a TV
+    if msg.get("dashboard") or "calls" in msg:  # also an existing dashboard the tab reuses for a TV
         await hide_tv_dashboards(hass, zb)
     zb.changed(msg["tv"])
     connection.send_result(msg["id"], zb.public(msg["tv"]))
@@ -647,7 +663,7 @@ def ws_profile_subscribe(hass, connection, msg):
         if is_tv:
             zb.online[tv_id] -= 1
             if zb.online[tv_id] == 0 and tv_id in zb.show and tv_id not in zb.timers:
-                async def drop() -> None:  # case B: the TV left and did not come back, forget the doorbell
+                async def drop() -> None:  # case B: the TV left and did not come back, forget the calling dashboard
                     if not zb.connected(tv_id):
                         zb.dismiss(tv_id)
 
@@ -666,7 +682,8 @@ def ws_profile_subscribe(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "zenboard/doorbell/keep"})
 @callback
 def ws_doorbell_keep(hass, connection, msg):
-    """The TV app: a key was pressed while the doorbell turned the TV on, so someone is watching. Keep it on."""
+    """The TV app: a key was pressed while a calling dashboard turned the TV on, so someone is watching. Keep it on.
+    The message keeps its 0.5.0 name, as does `zenboard/doorbell/dismiss`: the installed TV app sends them."""
     if (zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg)):
         zb.dismiss(tv_id, keep_on=True)
         connection.send_result(msg["id"])
@@ -675,19 +692,21 @@ def ws_doorbell_keep(hass, connection, msg):
 @websocket_api.websocket_command({vol.Required("type"): "zenboard/doorbell/dismiss"})
 @callback
 def ws_doorbell_dismiss(hass, connection, msg):
-    """The TV app: Back was pressed on the doorbell dashboard. The normal dashboard is next."""
+    """The TV app: Back was pressed on the calling dashboard. The normal dashboard is next."""
     if (zb := _zb(hass, connection, msg)) and (tv_id := _tv_id(zb, connection, msg)):
         zb.dismiss(tv_id)
         connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "zenboard/doorbell/test", vol.Required("tv"): str})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "zenboard/call/test", vol.Required("tv"): str, vol.Required("name"): str}
+)
 @websocket_api.require_admin
 @websocket_api.async_response
-async def ws_doorbell_test(hass, connection, msg):
-    """The tab's "Ring now": the same as the doorbell entity turning on."""
+async def ws_call_test(hass, connection, msg):
+    """The tab's "Call now": the same as its entity changing, with the saved settings."""
     if zb := _zb(hass, connection, msg):
-        await zb.ring(msg["tv"])
+        await zb.call(msg["tv"], msg["name"])
         connection.send_result(msg["id"])
 
 

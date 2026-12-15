@@ -242,21 +242,21 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client, fake_tv
 
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2  # the TV never turns "on" here: do not wait for it
     power = key_message("KEY_POWER")
-    door = {"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+    door = {"player": "media_player.tv", "name": "Doorbell", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
             "minutes": 2, "when_off": True, "when_on": True}
-    await admin.send_json({"id": 2, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "minutes": 999}})
+    await admin.send_json({"id": 2, "type": "zenboard/update", "tv": tv_id, "calls": [{**door, "minutes": 999}]})
     assert (await admin.receive_json())["error"]["code"] == "invalid"
-    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "doorbell": door})
+    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "calls": [door]})
     assert (await admin.receive_json())["success"]
 
     # Case A: TV off -> turned on, doorbell dashboard shown, a key press keeps it on.
     # (`player` comes from tabs before 0.4.0: it is accepted and dropped.)
-    assert "player" not in zb.tvs[tv_id]["doorbell"]
+    assert "player" not in zb.tvs[tv_id]["calls"][0]
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
     await hass.async_block_till_done()
     assert fake_tv.wakes == 3  # the ring, then each launch try while it stays off
-    assert zb.show[tv_id] == {"dashboard": "zenboard-door", "auto_off": True}
+    assert zb.show[tv_id] == {"name": "Doorbell", "dashboard": "zenboard-door", "auto_off": True}
     assert zb.profile(tv_id)["doorbell"] == "zenboard-door" and tv_id in zb.timers
     await tv.send_json({"id": 4, "type": "zenboard/doorbell/keep"})
     while (reply := await tv.receive_json())["id"] != 4:  # profile events arrive in between
@@ -291,7 +291,7 @@ async def test_doorbell_cases(hass, hass_client_no_auth, hass_ws_client, fake_tv
     assert tv_id not in zb.show
 
     # Case off: nothing happens.
-    await admin.send_json({"id": 6, "type": "zenboard/update", "tv": tv_id, "doorbell": {**door, "when_on": False}})
+    await admin.send_json({"id": 6, "type": "zenboard/update", "tv": tv_id, "calls": [{**door, "when_on": False}]})
     assert (await admin.receive_json())["success"]
     hass.states.async_set("binary_sensor.bell", "off")
     hass.states.async_set("binary_sensor.bell", "on")
@@ -373,14 +373,15 @@ def zb_tv(hass, tv_id):
 
 
 async def _doorbell_tv(hass, hass_client_no_auth, hass_ws_client, minutes=2):
-    """A linked TV whose doorbell dashboard is set up. Returns (zb, tv_id, tv ws)."""
+    """A linked TV with the Calling Dashboard "Doorbell" set up. Returns (zb, tv_id, tv ws)."""
     await _setup(hass)
     admin = await hass_ws_client(hass)
     tv_id, token = await _link(await hass_client_no_auth(), admin)
     tv = await hass_ws_client(hass, access_token=token)
-    door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+    door = {"name": "Doorbell", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
             "minutes": minutes, "when_off": True, "when_on": True}
-    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "doorbell": door})
+    box = {**door, "name": "Mailbox", "entity": "", "dashboard": "zenboard-box", "minutes": 7}
+    await admin.send_json({"id": 3, "type": "zenboard/update", "tv": tv_id, "calls": [door, box]})
     assert (await admin.receive_json())["success"]
     return hass.data["zenboard"], tv_id, tv
 
@@ -392,14 +393,14 @@ async def test_no_false_warning_when_the_app_cannot_subscribe(hass, hass_client_
     zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0.05, 10  # the read below lands well inside this window
     fake_tv.on = True
-    await zb.ring(tv_id)
+    await zb.call(tv_id, "Doorbell")
     await tv.send_json({"id": 1, "type": "zenboard/profile"})  # no subscription: `connected` stays false
     assert (await tv.receive_json())["result"]["doorbell"] == "zenboard-door"
     await hass.async_block_till_done()
     assert not zb.connected(tv_id) and "did not connect" not in caplog.text
 
     zb.dismiss(tv_id)  # nobody reads the doorbell profile this time: the warning is right
-    await zb.ring(tv_id)
+    await zb.call(tv_id, "Doorbell")
     await hass.async_block_till_done()
     assert "did not connect" in caplog.text
 
@@ -409,11 +410,11 @@ async def test_second_ring_restarts_the_timer(hass, hass_client_no_auth, hass_ws
 
     zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
     zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
-    await zb.ring(tv_id)
+    await zb.call(tv_id, "Doorbell")
     first = zb.timers[tv_id]
     fake_tv.on = True  # it woke up: the second ring must still keep case A
     with patch.object(zb, "_timer", wraps=zb._timer) as timer:
-        await zb.ring(tv_id)
+        await zb.call(tv_id, "Doorbell")
     assert timer.call_args.args[:2] == (tv_id, 120) and zb.timers[tv_id] is not first
     assert zb.show[tv_id]["auto_off"] is True
 
@@ -425,14 +426,49 @@ async def test_alert_ends_when_the_tv_is_switched_off(hass, hass_client_no_auth,
     zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
     await hass.async_block_till_done()
     fake_tv.on = True
-    await zb.ring(tv_id)  # case B: the TV was on
+    await zb.call(tv_id, "Doorbell")  # case B: the TV was on
     assert zb.show[tv_id]["auto_off"] is False
     await hass.services.async_call("switch", "turn_off", {"entity_id": zb.power_entity(tv_id)}, blocking=True)
     assert tv_id not in zb.show  # no stale alert after the power switch
 
     # The TV went off by other means (remote): the next ring still turns it off at the end.
     fake_tv.on = True
-    await zb.ring(tv_id)
+    await zb.call(tv_id, "Doorbell")
     fake_tv.on = False
-    await zb.ring(tv_id)
+    await zb.call(tv_id, "Doorbell")
     assert zb.show[tv_id]["auto_off"] is True
+
+
+async def test_newest_call_wins_and_the_action(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    """A second Calling Dashboard replaces the first one on screen, with its own countdown; the action calls by name."""
+    import custom_components.zenboard as zenboard
+    from homeassistant.exceptions import ServiceValidationError
+
+    zenboard.LAUNCH_EVERY, zenboard.LAUNCH_TRIES = 0, 2
+    zb, tv_id, tv = await _doorbell_tv(hass, hass_client_no_auth, hass_ws_client)
+    await zb.call(tv_id, "Doorbell")
+    fake_tv.on = True  # it woke up
+    with patch.object(zb, "_timer", wraps=zb._timer) as timer:
+        await hass.services.async_call("zenboard", "call_dashboard", {"name": "mailbox"}, blocking=True)
+    assert zb.show[tv_id] == {"name": "Mailbox", "dashboard": "zenboard-box", "auto_off": True}
+    assert timer.call_args.args[:2] == (tv_id, 7 * 60)
+    assert zb.profile(tv_id)["doorbell"] == "zenboard-box"  # the TV app's 0.5.0 field
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("zenboard", "call_dashboard", {"name": "Nope"}, blocking=True)
+
+
+async def test_doorbell_of_0_5_0_becomes_a_calling_dashboard(hass, hass_storage):
+    """An upgrade keeps the one doorbell of 0.5.0 working, as the Calling Dashboard "Doorbell"."""
+    door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-den-doorbell", "minutes": 4,
+            "when_off": True, "when_on": False}
+    hass_storage["zenboard.tvs"] = {"version": 1, "key": "zenboard.tvs", "data": {"tvs": {"den": {
+        "name": "Den", "user_id": "u", "linked_at": "2026-01-01T00:00:00", "profile": {}, "overrides": {},
+        "dashboard": "zenboard-den", "doorbell": door}}}}
+    await _setup(hass)
+    zb = hass.data["zenboard"]
+    assert zb.tvs["den"]["calls"] == [{"name": "Doorbell", **door}] and "doorbell" not in zb.tvs["den"]
+    with patch.object(zb, "call") as call:
+        hass.states.async_set("binary_sensor.bell", "off")
+        hass.states.async_set("binary_sensor.bell", "on")
+        await hass.async_block_till_done()
+    call.assert_called_once_with("den", "Doorbell")

@@ -107,16 +107,33 @@ def test_slugs():
     assert L.unique_slug("Den", {"den", "den_2"}) == "den_3"
 
 
-def test_clean_doorbell():
-    c = L.clean_doorbell({"player": "media_player.tv", "entity": "binary_sensor.bell", "dashboard": "zenboard-door",
-                          "minutes": 3, "when_off": True})
-    assert c == {"entity": "binary_sensor.bell", "dashboard": "zenboard-door",
+def test_clean_calls():
+    c = L.clean_call({"player": "media_player.tv", "name": " Mailbox ", "entity": "binary_sensor.box",
+                      "dashboard": "zenboard-box", "minutes": 3, "when_off": True})
+    assert c == {"name": "Mailbox", "entity": "binary_sensor.box", "dashboard": "zenboard-box",
                  "minutes": 3, "when_off": True, "when_on": False}  # `player` (tabs before 0.4.0) is dropped
-    assert L.clean_doorbell({}) == L.DOORBELL_DEFAULT
-    for bad in ({"entity": "switch.x"}, {"dashboard": "../x"}, {"minutes": 0},
-                {"minutes": True}, {"when_on": "yes"}, []):
+    assert L.clean_call({"name": "Voice"}) == {**L.CALL_DEFAULT, "name": "Voice"}  # no entity: the action calls it
+    assert L.clean_call({"name": "Alarm", "entity": "alarm_control_panel.home"})["entity"] == "alarm_control_panel.home"
+    for bad in ({"name": "x", "entity": "switch.x"}, {"name": "x", "dashboard": "../x"}, {"name": "x", "minutes": 0},
+                {"name": "x", "minutes": True}, {"name": "x", "when_on": "yes"}, {}, {"name": " "}, {"name": "x" * 41}, []):
         with pytest.raises(ValueError):
-            L.clean_doorbell(bad)
+            L.clean_call(bad)
+    assert L.clean_calls([]) == []
+    with pytest.raises(ValueError):
+        L.clean_calls([{"name": "Box"}, {"name": "box"}])  # the action finds them by name
+    with pytest.raises(ValueError):
+        L.clean_calls([{"name": str(i)} for i in range(L.MAX_CALLS + 1)])
+    assert L.find_call({"calls": [c]}, "mailbox ") is c and L.find_call({}, "Mailbox") is None
+
+
+def test_migrate_doorbell():
+    door = {"entity": "binary_sensor.bell", "dashboard": "zenboard-den-doorbell", "minutes": 4, "when_off": True, "when_on": True}
+    tv = {"name": "Den", "doorbell": door}
+    assert L.migrate_doorbell(tv) and "doorbell" not in tv
+    assert tv["calls"] == [{"name": "Doorbell", **door}]
+    assert not L.migrate_doorbell(tv)  # once
+    tv = {"doorbell": {"entity": "", "dashboard": "", "minutes": 5, "when_off": False, "when_on": False}}
+    assert L.migrate_doorbell(tv) and tv == {}  # never set up: nothing to keep
 
 
 def test_tv_power_helpers():
@@ -135,13 +152,16 @@ def test_tv_power_helpers():
     assert L.launch_message("A.b")["params"]["data"]["appId"] == "A.b"
 
 
-def test_doorbell_rings_on_the_right_changes():
-    assert L.rang("off", "on", "binary_sensor")
-    assert not L.rang("on", "off", "binary_sensor")
-    assert not L.rang("off", "unavailable", "binary_sensor")
-    assert not L.rang("unavailable", "off", "binary_sensor")
-    assert L.rang(None, "on", "input_boolean")
-    # An event entity's state is the time of its last event: every new one rings.
-    assert L.rang("2026-01-01T10:00:00", "2026-01-01T10:00:09", "event")
-    assert not L.rang("unknown", "unknown", "event")
-    assert not L.rang("2026-01-01T10:00:00", "unavailable", "event")
+def test_called_on_the_right_changes():
+    assert L.called("off", "on", "binary_sensor")
+    assert not L.called("on", "off", "binary_sensor")
+    assert not L.called("off", "unavailable", "binary_sensor")
+    assert not L.called("unavailable", "off", "binary_sensor")
+    assert L.called(None, "on", "input_boolean")
+    # An event entity's (or input_button's) state is the time of its last event: every new one calls.
+    assert L.called("2026-01-01T10:00:00", "2026-01-01T10:00:09", "event")
+    assert L.called("2026-01-01T10:00:00", "2026-01-01T10:00:09", "input_button")
+    assert not L.called("unknown", "unknown", "event")
+    assert not L.called("2026-01-01T10:00:00", "unavailable", "event")
+    assert L.called("armed_away", "triggered", "alarm_control_panel")
+    assert not L.called("disarmed", "armed_away", "alarm_control_panel")

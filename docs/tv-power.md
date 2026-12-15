@@ -1,7 +1,7 @@
 # TV power: on, off and keys without other integrations
 
 Each linked TV gets a **Power** switch (`switch.<tv>_power`, on the TV's Zen Board device). The tab's power button,
-the doorbell and your automations use it. Zen Board talks to the TV itself, so the Samsung TV and Wake-on-LAN
+Calling Dashboards and your automations use it. Zen Board talks to the TV itself, so the Samsung TV and Wake-on-LAN
 integrations are not needed.
 
 | What | How |
@@ -9,7 +9,7 @@ integrations are not needed.
 | State | `GET http://<tv>:8001/api/v2/`, every 10 s: on when it answers with `PowerState` `on` (or no `PowerState`). No answer, or `standby`, is off |
 | Turn on | Wake-on-LAN magic packet to every MAC the TV has (cable and Wi-Fi), to the broadcast address of each HA network, every 3 s until the TV answers (up to 60 s) |
 | Turn off | `KEY_POWER` over the remote channel (`wss://<tv>:8002/api/v2/channels/samsung.remote.control`), only when the TV is on (the key toggles) |
-| Remote keys, open the app | the same channel (`remote.send_command`, see [remote.md](remote.md); `ed.apps.launch` for the doorbell) |
+| Remote keys, open the app | the same channel (`remote.send_command`, see [remote.md](remote.md); `ed.apps.launch` for Calling Dashboards) |
 
 ## What Zen Board learns, and when
 
