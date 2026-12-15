@@ -134,3 +134,17 @@ async def test_progress_follows_a_check_and_clears(client, monkeypatch):
     assert (await response.json())["error"] == "tv_unreachable"
     assert seen == ["probe"] and inst.steps == {}
     assert (await (await client.get("/api/tvs/10.0.0.5/progress")).json()) == {"step": None}
+
+
+async def test_an_address_given_to_another_tv_is_not_adopted(client, monkeypatch):
+    inst = client.app[server.INST]
+    inst.remember("10.0.0.5", duid="D1", name="TV A", model="M")
+    inst.remember("10.0.0.6", duid="D1")  # D1 moved to .6, which does not answer
+
+    async def probe(session, ip):
+        return tv.TvInfo(ip=ip, name="TV B", model="M", reachable=ip == "10.0.0.5")  # .5 is now another TV
+
+    monkeypatch.setattr(tv, "probe", probe)
+    assert not (await inst.probe_tv("D1")).reachable or inst.find("D1")["ip"] == "10.0.0.6"
+    inst.remember("10.0.0.5", duid="D2")  # a check over sdb finds a different DUID there
+    assert inst.find("D1")["ips"] == ["10.0.0.6"] and inst.find("D2")["ips"] == ["10.0.0.5"]

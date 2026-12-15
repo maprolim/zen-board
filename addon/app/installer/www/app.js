@@ -207,7 +207,8 @@ function renderTvs() {
     const ready = tv.reachable && tv.developer_ip_ok;
     const target = targetVersion();
     const outdated = tv.installed_version && target && newer(target, tv.installed_version);
-    const current = tv.installed_version && target && !outdated;
+    // shortcut: a beta shares its numeric version with the installed one, so it never counts as "up to date"; show Update/Install instead.
+    const current = tv.installed_version && target && !outdated && !state.release?.prerelease;
     const covered = !tv.duid || tv.covered;
     // One obvious main button per state; the rest is secondary.
     let main;

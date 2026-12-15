@@ -77,7 +77,16 @@ class Installer:
     def remember(self, ip: str, **fields: object) -> dict:
         """Record what `ip` told us; `ip` becomes the TV's current address. Learning the DUID re-keys the entry."""
         tvs = self.state["tvs"]
-        entry = self.find(ip) or {"id": ip, "ips": []}
+        entry = self.find(ip)
+        if entry and entry.get("duid") and fields.get("duid") and entry["duid"] != fields["duid"]:
+            # The address now belongs to another TV: let go of it here instead of overwriting this TV's identity.
+            entry["ips"].remove(ip)
+            if entry["ip"] == ip:
+                entry["ip"] = entry["ips"][0] if entry["ips"] else ip
+            if not entry["ips"]:
+                self.state["tvs"].pop(entry["id"], None)
+            entry = None
+        entry = entry or {"id": ip, "ips": []}
         entry.update({k: v for k, v in fields.items() if v not in (None, "")} | {"ip": ip, "seen": datetime.now(UTC).isoformat()})
         entry["ips"] = [ip, *(a for a in entry["ips"] if a != ip)]
         tvs.pop(entry["id"], None)
@@ -94,7 +103,8 @@ class Installer:
         info = None
         for ip in entry["ips"] if entry else [key]:
             info = await tv.probe(self.session, ip)
-            if info.reachable:
+            # An older address may have been given to another TV: adopt it only when name and model still match.
+            if info.reachable and (not entry or ip == entry["ip"] or (info.name, info.model) == (entry.get("name", ""), entry.get("model", ""))):
                 self.remember(ip, name=info.name, model=info.model, link=info.link)
                 return info
         if entry:
