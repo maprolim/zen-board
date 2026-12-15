@@ -9,16 +9,17 @@ from typing import Any
 
 from homeassistant.components.remote import ATTR_DELAY_SECS, ATTR_NUM_REPEATS, DEFAULT_DELAY_SECS, RemoteEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 
 from . import DOMAIN, ZenBoard
 from .logic import key_message, normalize_key
 
-SCAN_INTERVAL = timedelta(seconds=10)
-PARALLEL_UPDATES = 1
+EVERY = timedelta(seconds=10)
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -30,6 +31,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
 class Remote(RemoteEntity):
     _attr_has_entity_name = True
     _attr_name = "Remote"
+    _attr_should_poll = False  # own timer, like the power switch: it stops with the entity
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_track_time_interval(
+            self.hass, callback(lambda _: self.async_schedule_update_ha_state(True)), EVERY))
 
     def __init__(self, zb: ZenBoard, tv_id: str) -> None:
         self.zb, self.tv_id = zb, tv_id
