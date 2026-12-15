@@ -249,7 +249,8 @@ try {
     Set-Lock (Get-Lock) @("addon (installing)") $false
     Install-Tree $stage "/addons/zenboard_installer_dev"
     Ha "store reload" | Out-Null
-    if (Dev-Addon-Installed) { try { Ha "apps update $devSlug" | Out-Null } catch { Ha "apps rebuild $devSlug" | Out-Null } }  # the version carries the sha: a new commit needs update, the same one rebuild else { Ha "apps install $devSlug" | Out-Null }
+    # The version carries the sha: a new commit needs update, the same one rebuild.
+    if (Dev-Addon-Installed) { try { Ha "apps update $devSlug" | Out-Null } catch { Ha "apps rebuild $devSlug" | Out-Null } } else { Ha "apps install $devSlug" | Out-Null }
     Installer-Start $devSlug
     $deployed += "addon (dev, replaces the public one while it runs)"
   }
