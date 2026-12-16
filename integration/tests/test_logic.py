@@ -1,5 +1,6 @@
 """Plain pytest for the pure part (no Home Assistant needed): python -m pytest integration/tests"""
 
+import re
 import sys
 from pathlib import Path
 
@@ -174,3 +175,15 @@ def test_migrate_created_marks_only_dashboards_zen_board_named():
     tv = {"dashboard": "zenboard-den-tv", "calls": [{"dashboard": "zenboard-den-tv-door"}, {"dashboard": "my-board"}, {}]}
     assert L.migrate_created("den_tv", tv) and tv["created"] == ["zenboard-den-tv", "zenboard-den-tv-door"]
     assert not L.migrate_created("den_tv", tv)
+
+
+def test_keys_cover_the_remote_tab_and_the_docs():
+    keys = [k for k, *_ in L.KEYS]
+    assert len(set(keys)) == len(keys) and all(L.normalize_key(k) == k for k in keys)
+    assert len({n for _, n, *_ in L.KEYS if n not in ("Red", "Green", "Yellow", "Blue")}) == len(L.KEYS) - 4  # readable, unique names
+    enabled = {k for k, _, _, on in L.KEYS if on}
+    js = (Path(__file__).parents[2] / "custom_components/zenboard/www/zenboard-remote.js").read_text(encoding="utf-8")
+    tab = set(re.findall(r'key: "(KEY_\w+)"', js)) | {f"KEY_{d}" for d in range(10)}  # the digits are built in a loop
+    assert tab == enabled  # the Remote tab's keys are exactly the ones on by default
+    docs = (Path(__file__).parents[2] / "docs/remote.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"KEY_[A-Z]+\b", docs)) - {"KEY_POWER", "KEY_APPS"} <= set(keys)  # KEY_APPS is the Apps app button

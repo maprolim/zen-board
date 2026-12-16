@@ -50,7 +50,8 @@ LAUNCH_TRIES = 25  # a TV woken by Wake-on-LAN answers in ~10 s, the app starts 
 LAUNCH_EVERY = 4  # seconds
 GRACE = 30  # seconds the TV app may be away before the dashboard call is dropped
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
-PLATFORMS = ["switch", "remote"]
+APP_BUTTONS = ("zenboard", "netflix", "prime_video", "hbo_max", "disney_plus", "apple_tv", "youtube", "apps")  # button.py APPS
+PLATFORMS = ["switch", "remote", "button"]
 WAKE_TRIES = 20  # Wake-on-LAN packets before giving up: a TV off for hours can miss the first ones
 WAKE_EVERY = 3  # seconds
 
@@ -68,6 +69,7 @@ class ZenBoard:
         self.unsubs: list = []
         self.add_power = None  # set by switch.py: adds the power switch of a newly linked TV
         self.add_remote = None  # set by remote.py: adds the remote entity of a newly linked TV
+        self.add_buttons = None  # set by button.py: adds the key and app buttons of a newly linked TV
         self.remote_lock = asyncio.Lock()  # one remote connection at a time: the TV asks to allow each new one
 
     @callback
@@ -108,6 +110,7 @@ class ZenBoard:
             "connected": self.connected(tv_id), "calls": tv.get("calls", []), "created": tv.get("created", []),
             "showing": (self.show.get(tv_id) or {}).get("name"), "power": self.power_entity(tv_id),
             "remote": er.async_get(self.hass).async_get_entity_id("remote", DOMAIN, f"{tv_id}_remote"),
+            "apps": {a: er.async_get(self.hass).async_get_entity_id("button", DOMAIN, f"{tv_id}_app_{a}") for a in APP_BUTTONS},
         }
 
     def power_entity(self, tv_id: str) -> str | None:
@@ -345,6 +348,8 @@ class ZenBoard:
                 self.add_power(tv_id)
             if self.add_remote:
                 self.add_remote(tv_id)
+            if self.add_buttons:
+                self.add_buttons(tv_id)
         self.learn(tv_id, [p.ip])
         # One non-admin, local-only user per TV: unlinking deletes it, which revokes its token.
         user = await self.hass.auth.async_create_user(

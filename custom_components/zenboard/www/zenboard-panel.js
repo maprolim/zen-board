@@ -1,7 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
-import { BUTTONS, copyText, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
+import { APPS, BUTTONS, copyText, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
 // The integration loads this file as zenboard-panel.js?v=<manifest version>.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 
@@ -23,6 +23,7 @@ const btn = (id) => {
   const b = BUTTONS.find((x) => x.id === id);
   return `<button type="button" class="ghost" data-btn="${id}" data-key="${b.key}" title="${t(b.label)}" aria-label="${t(b.label)}">${b.glyph}</button>`;
 };
+const appBtn = (tv, a) => `<button type="button" class="ghost" data-btn="app_${a.id}" data-key="${esc(tv.apps?.[a.id] || "")}" title="${t(a.label)}" aria-label="${t(a.label)}">${a.short}</button>`;
 const grid = (ids, cls = "") => `<div class="dpad ${cls}">${ids.map((id) => (id ? btn(id) : "<span></span>")).join("")}</div>`;
 const rocker = (up, down, name) => `<div class="rocker">${btn(up)}<span>${name}</span>${btn(down)}</div>`;
 // A Dashboard Call's path ends in its name: the "Doorbell" of 0.5.0 keeps its zenboard-<tv>-doorbell.
@@ -141,7 +142,10 @@ class ZenboardPanel extends HTMLElement {
         .side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
         .side > button { width: 44px; height: 28px; font-size: 11px; }
         .side > button[data-btn=mute] { font-size: 14px; }
-        .dpad.keys { margin-top: 14px; }
+        .mid { display: flex; flex-direction: column; align-items: center; }
+        .dpad.keys, .dpad.apps { margin-top: 14px; }
+        .dpad.apps { grid-template-columns: repeat(4, 56px); }
+        .dpad.apps button { font-size: 11px; line-height: 1.1; padding: 0 2px; }
         .rocker { display: flex; flex-direction: column; align-items: center; width: 44px; border-radius: 22px;
                   background: var(--card-background-color); border: 1px solid var(--divider-color); }
         .rocker button { width: 44px; height: 44px; background: transparent; color: var(--primary-text-color); font-size: 22px; }
@@ -152,6 +156,9 @@ class ZenboardPanel extends HTMLElement {
                                   margin-top: 2px; font-size: 9px; line-height: 12px; white-space: nowrap; color: var(--secondary-text-color); }
         .pad.cmds .rocker span { margin: 4px 0 2px; }
         .pad.cmds .dpad { grid-template-columns: repeat(3, 76px); }
+        .pad.cmds .dpad.apps { grid-template-columns: repeat(4, 76px); }
+        .pad.cmds .dpad.apps button { margin-bottom: 38px; }
+        .pad.cmds .dpad.apps button::after { width: 76px; white-space: normal; word-break: break-all; text-align: center; }
         .pad.cmds .side > button, .pad.cmds .rocker, .pad.cmds .rocker button { width: 76px; }
         .pad.cmds .dpad button[data-btn=ok] { width: 44px; }
         .auto pre { margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); overflow-x: auto; font-size: 12px; }
@@ -236,7 +243,11 @@ class ZenboardPanel extends HTMLElement {
   async _press(tv, id) {
     const key = BUTTONS.find((b) => b.id === id)?.key;
     try {
-      if (id === "power") {
+      if (id.startsWith("app_")) {
+        const entity = tv.apps?.[id.slice(4)];
+        if (!entity) throw new Error(t("The app buttons appear after Home Assistant restarts."));
+        await this._hass.callService("button", "press", { entity_id: entity });
+      } else if (id === "power") {
         const on = this._hass.states[tv.power]?.state === "on";
         await this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: tv.power });
       } else if (key) await this._hass.callService("remote", "send_command", { entity_id: tv.remote, command: key });
@@ -295,6 +306,7 @@ class ZenboardPanel extends HTMLElement {
             <div class="mid">
               ${grid(["", "up", "", "left", "ok", "right", "", "down", "", "back", "home", "play_pause"])}
               ${grid(["num_1", "num_2", "num_3", "num_4", "num_5", "num_6", "num_7", "num_8", "num_9", "", "num_0"], "keys")}
+              <div class="dpad apps">${APPS.map((a) => appBtn(tv, a)).join("")}</div>
             </div>
             <div class="side">${rocker("ch_up", "ch_down", "CH")}${btn("guide")}</div>
           </div>

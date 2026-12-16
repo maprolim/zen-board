@@ -291,6 +291,39 @@ def normalize_key(name: str) -> str:
     return key
 
 
+# The remote keys Assist can press as `button` entities: (key, name, mdi icon, on by default). The first ones are the
+# Remote tab's (www/zenboard-remote.js; a test keeps them in step); the rest are the extra keys of docs/remote.md.
+KEYS = (
+    ("KEY_VOLUP", "Volume up", "mdi:volume-plus", True),
+    ("KEY_VOLDOWN", "Volume down", "mdi:volume-minus", True),
+    ("KEY_MUTE", "Mute", "mdi:volume-mute", True),
+    ("KEY_CHUP", "Channel up", "mdi:chevron-up-circle-outline", True),
+    ("KEY_CHDOWN", "Channel down", "mdi:chevron-down-circle-outline", True),
+    ("KEY_UP", "Up", "mdi:arrow-up-bold", True),
+    ("KEY_DOWN", "Down", "mdi:arrow-down-bold", True),
+    ("KEY_LEFT", "Left", "mdi:arrow-left-bold", True),
+    ("KEY_RIGHT", "Right", "mdi:arrow-right-bold", True),
+    ("KEY_ENTER", "OK", "mdi:checkbox-blank-circle-outline", True),
+    ("KEY_RETURN", "Back", "mdi:keyboard-return", True),
+    ("KEY_HOME", "Home", "mdi:home", True),
+    ("KEY_PLAY_BACK", "Play pause", "mdi:play-pause", True),
+    ("KEY_GUIDE", "Guide", "mdi:television-guide", True),
+    *((f"KEY_{d}", str(d), f"mdi:numeric-{d}", True) for d in range(10)),
+    ("KEY_MENU", "Menu", "mdi:menu", False),
+    ("KEY_SOURCE", "Source", "mdi:video-input-hdmi", False),
+    ("KEY_INFO", "Info", "mdi:information-outline", False),
+    ("KEY_PLAY", "Play", "mdi:play", False),
+    ("KEY_PAUSE", "Pause", "mdi:pause", False),
+    ("KEY_REWIND", "Rewind", "mdi:rewind", False),
+    ("KEY_FF", "Fast forward", "mdi:fast-forward", False),
+    ("KEY_STOP", "Stop", "mdi:stop", False),
+    ("KEY_RED", "Red", "mdi:square-rounded", False),
+    ("KEY_GREEN", "Green", "mdi:square-rounded", False),
+    ("KEY_YELLOW", "Yellow", "mdi:square-rounded", False),
+    ("KEY_CYAN", "Blue", "mdi:square-rounded", False),
+)
+
+
 def key_message(key: str) -> dict:
     return {"method": "ms.remote.control",
             "params": {"Cmd": "Click", "DataOfCmd": key, "Option": "false", "TypeOfRemote": "SendRemoteKey"}}
