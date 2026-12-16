@@ -2,6 +2,8 @@
 
 <h1 align="center">Zen Board</h1>
 
+<p align="center"><a href="https://ko-fi.com/omathma"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support Zen Board on Ko-fi"></a></p>
+
 Home Assistant dashboards on Samsung Tizen TVs whose built-in browser cannot run Home Assistant's frontend.
 You design the TV's dashboard in Home Assistant, from your computer, with Home Assistant's own editor; the TV
 shows it live and you use it with the remote.
