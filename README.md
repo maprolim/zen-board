@@ -18,17 +18,19 @@ shows it live and you use it with the remote.
 
 1. **A dashboard on the TV.** Your Home Assistant dashboard, drawn live on the TV, and driven with the TV remote. When the
    doorbell rings, the mailbox opens or an automation calls it, the TV turns on (or switches) to a dashboard with your
-   cameras ([docs/dashboard-calls.md](docs/dashboard-calls.md)).
+   cameras ([docs/dashboard-calls.md](docs/dashboard-calls.md)). Removing a call also deletes the dashboard Zen Board
+   created for it (after you confirm).
 2. **The TV remote inside Home Assistant.** Each linked TV gets a `remote` entity and a **Remote** tab in the Zen Board
    panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
-   press the same keys with `remote.send_command` ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
+   press the same keys with `remote.send_command`, and every key and app (Netflix, YouTube and others) is also a `button`
+   entity, so Assist can press it by voice ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
 
 The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with three tabs:
 
 | Settings | Remote | Dashboard Calls |
 |---|---|---|
 | ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Dashboard Calls tab: what the TV shows when something happens](docs/img/panel-calls.png) |
-| Link the TV, set its screen, open the editor | Press the TV's keys from Home Assistant | Show a dashboard on the TV when the doorbell rings, the mailbox opens or an automation calls it |
+| Link the TV, set its screen, open the editor; the result of each save stays visible while you scroll | Press the TV's keys and open its apps from Home Assistant | Show a dashboard on the TV when the doorbell rings, the mailbox opens or an automation calls it |
 
 **Design** opens the TV's dashboard in Home Assistant's own editor, inside a frame of the TV's screen:
 
