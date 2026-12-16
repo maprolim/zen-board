@@ -168,3 +168,9 @@ def test_called_on_the_right_changes():
     assert not L.called("2026-01-01T10:00:00", "unavailable", "event")
     assert L.called("armed_away", "triggered", "alarm_control_panel")
     assert not L.called("disarmed", "armed_away", "alarm_control_panel")
+
+
+def test_migrate_created_marks_only_dashboards_zen_board_named():
+    tv = {"dashboard": "zenboard-den-tv", "calls": [{"dashboard": "zenboard-den-tv-door"}, {"dashboard": "my-board"}, {}]}
+    assert L.migrate_created("den_tv", tv) and tv["created"] == ["zenboard-den-tv", "zenboard-den-tv-door"]
+    assert not L.migrate_created("den_tv", tv)

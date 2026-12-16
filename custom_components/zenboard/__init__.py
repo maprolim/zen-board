@@ -35,7 +35,7 @@ from homeassistant.util.network import is_local
 from . import samsung
 from .logic import (
     PROTOCOL, LinkError, Pairing, called, clean_calls, clean_mac, clean_overrides, clean_profile, effective_profile,
-    find_call, key_message, launch_message, magic_packet, migrate_doorbell, powered, remember, unique_slug,
+    find_call, key_message, launch_message, magic_packet, migrate_created, migrate_doorbell, powered, remember, unique_slug,
 )
 
 DOMAIN = "zenboard"
@@ -91,7 +91,8 @@ class ZenBoard:
 
     async def load(self) -> None:
         self.tvs = ((await self.store.async_load()) or {}).get("tvs", {})
-        if [tv_id for tv_id, tv in self.tvs.items() if migrate_doorbell(tv)]:
+        # `|` not `or`: every TV must be migrated, the doorbell first (it makes the calls).
+        if any([migrate_doorbell(tv) | migrate_created(tv_id, tv) for tv_id, tv in self.tvs.items()]):
             self.save()
 
     @callback
@@ -104,7 +105,7 @@ class ZenBoard:
             "id": tv_id, "name": tv["name"], "dashboard": tv.get("dashboard"),
             "linked_at": tv["linked_at"], "profile": tv["profile"], "overrides": tv["overrides"],
             "effective": effective_profile(tv["profile"], tv["overrides"]),
-            "connected": self.connected(tv_id), "calls": tv.get("calls", []),
+            "connected": self.connected(tv_id), "calls": tv.get("calls", []), "created": tv.get("created", []),
             "showing": (self.show.get(tv_id) or {}).get("name"), "power": self.power_entity(tv_id),
             "remote": er.async_get(self.hass).async_get_entity_id("remote", DOMAIN, f"{tv_id}_remote"),
         }
@@ -569,7 +570,8 @@ async def ws_unlink(hass, connection, msg):
     {vol.Required("type"): "zenboard/update", vol.Required("tv"): str,
      vol.Optional("name"): vol.All(str, vol.Length(1, 40)),
      vol.Optional("dashboard"): vol.Any(None, str),
-     vol.Optional("overrides"): dict, vol.Optional("calls"): list}
+     vol.Optional("overrides"): dict, vol.Optional("calls"): list,
+     vol.Optional("created"): [str]}  # dashboards Zen Board created for this TV (the panel deletes only those)
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -592,6 +594,8 @@ async def ws_update(hass, connection, msg):
     except ValueError as err:
         connection.send_error(msg["id"], "invalid", str(err))
         return
+    if "created" in msg:
+        tv["created"] = sorted(set(msg["created"]))
     tv["overrides"] = {k: v for k, v in {**tv["overrides"], **overrides}.items() if v is not None}
     for key in ("name", "dashboard"):
         if key in msg:

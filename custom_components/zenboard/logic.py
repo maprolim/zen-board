@@ -228,6 +228,17 @@ def clean_calls(raw) -> list[dict]:
     return out
 
 
+def migrate_created(tv_id: str, tv: dict) -> bool:
+    """Before 0.6.1 nothing recorded who created a dashboard. The tab names its own `zenboard-<tv>[-<call>]`:
+    those, among the dashboards the TV uses, count as created by Zen Board. True if the TV changed."""
+    if "created" in tv:
+        return False
+    base = "zenboard-" + tv_id.replace("_", "-")
+    used = [tv.get("dashboard")] + [c.get("dashboard") for c in tv.get("calls") or []]
+    tv["created"] = sorted({p for p in used if p and (p == base or p.startswith(base + "-"))})
+    return True
+
+
 def migrate_doorbell(tv: dict) -> bool:
     """0.5.0 kept one `doorbell` per TV: it becomes the Dashboard Call "Doorbell". True if the TV changed."""
     if "doorbell" not in tv:

@@ -3,6 +3,14 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
+## Unreleased
+
+- **Dashboard Calls**: removing a call also deletes the dashboard Zen Board created for it. The confirmation says so
+  ("Remove \"X\" and its dashboard?") and has an unchecked "Keep the dashboard" box. A dashboard you picked yourself,
+  or one another call or TV still uses, is never deleted; the confirmation says why. Unlinking a TV applies the same
+  rule to all its dashboards. The "already exists" prompt now says why it exists and what OK and Cancel do. Zen Board
+  remembers which dashboards it created (in its own storage); dashboards from earlier versions are recognised by name.
+
 ## 0.6.0
 
 - **Dashboard Calls** (pt-BR: **Chamar Painel**) replace the Doorbell: a TV can have several, each with a name, an
