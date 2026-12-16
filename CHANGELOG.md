@@ -3,7 +3,7 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
-## Unreleased
+## 0.8.0
 
 - **Media player**: each TV gets a `media_player` (turn on/off, volume up/down, mute, play, pause, stop, next/previous as channel
   up/down, and the apps as sources), so Assist's built-in phrases ("turn off the TV", "volume up", "pause") work. No volume level:
