@@ -542,3 +542,34 @@ async def test_buttons_press_keys_and_launch_apps(hass, hass_client_no_auth, has
     fake_tv.refuse = True
     with pytest.raises(HomeAssistantError):
         await press(vol)
+
+
+async def test_rename_follows_device_and_optionally_ids(hass, hass_client_no_auth, hass_ws_client):
+    """The device name follows at once; IDs built from the old name move only when asked, customised or taken ones stay."""
+    from homeassistant.helpers import entity_registry as er
+
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, _ = await _link(await hass_client_no_auth(), admin)
+    reg = er.async_get(hass)
+    reg.async_update_entity("button.test_tv_netflix", new_entity_id="button.my_netflix")  # customised by the user
+    reg.async_update_entity("button.test_tv_5", aliases={"TV cinco"}, options_domain="conversation",
+                            options={"should_expose": True})
+    reg.async_get_or_create("button", "other", "x", suggested_object_id="renamed_tv_apps")  # the new ID is taken
+
+    async def update(i, **kw):
+        await admin.send_json({"id": i, "type": "zenboard/update", "tv": tv_id, **kw})
+        assert (await admin.receive_json())["success"]
+
+    await update(2, name="Other name")  # without rename_ids: only the device
+    assert reg.async_get("button.test_tv_5")
+    await update(3, name="Renamed TV", rename_ids=True)
+    assert hass.data["zenboard"].tvs[tv_id]["name"] == "Renamed TV"
+    from homeassistant.helpers import device_registry as dr
+    assert dr.async_get(hass).async_get_device({("zenboard", tv_id)}).name == "Renamed TV"
+    assert reg.async_get("button.test_tv_5") is None
+    five = reg.async_get("button.renamed_tv_5")
+    assert five.aliases == {"TV cinco"} and five.options["conversation"]["should_expose"]
+    assert reg.async_get("switch.renamed_tv_power") and reg.async_get("remote.renamed_tv_remote")
+    assert reg.async_get("button.my_netflix")  # customised: left alone
+    assert reg.async_get("button.test_tv_apps")  # target taken: skipped

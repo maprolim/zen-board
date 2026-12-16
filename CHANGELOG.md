@@ -3,6 +3,12 @@
 Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer add-on has its own:
 [addon/CHANGELOG.md](addon/CHANGELOG.md).
 
+## Unreleased
+
+- **Renaming a TV** in the tab now renames its device at once (before, only after a restart), so the names of its entities follow.
+  The tab asks whether to rename the entity IDs that still use the old name too (`button.tv_sala_netflix` to
+  `button.televisao_netflix`): IDs you changed yourself, or whose new name is taken, are left alone. Exposure to Assist and aliases stay.
+
 ## 0.7.0
 
 - **Remote buttons**: each TV gets a `button` entity for every Remote-tab key (extra keys are disabled by default) and for the apps Zen Board, Netflix, Prime Video, HBO Max, Disney+, Apple TV, YouTube and the TV Apps screen, so Assist can press them ("press TV Volume up"). The Remote tab shows the app buttons under the digits. See [docs/remote.md](docs/remote.md#voice-assist).

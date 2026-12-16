@@ -105,6 +105,7 @@ export default {
   "Remove \"{name}\"? Its dashboard stays.": "Remover \"{name}\"? O dashboard dele continua existindo.",
   "\"{name}\" saved.": "\"{name}\" salvo.",
   "\"{old}\" renamed to \"{name}\". Automations and voice commands that call it by name need the new name.": "\"{old}\" agora se chama \"{name}\". Automações e comandos de voz que o chamam pelo nome precisam do nome novo.",
+  "Also rename the entity IDs that still use the old name (for example {old} to {new})?\n\nAutomations, scripts and dashboards that use the old IDs stop working.\n\nOK: rename them.\nCancel: only the device name changes.": "Renomear também os IDs das entidades que ainda usam o nome antigo (por exemplo {old} para {new})?\n\nAutomações, scripts e dashboards que usam os IDs antigos deixam de funcionar.\n\nOK: renomear.\nCancelar: só o nome do dispositivo muda.",
   "Change it and press Save to rename": "Mude e aperte Salvar para renomear",
   "\"{name}\" added. Choose what calls it and its dashboard.": "\"{name}\" adicionado. Escolha o que chama e o dashboard.",
   "\"{name}\" removed.": "\"{name}\" removido.",
