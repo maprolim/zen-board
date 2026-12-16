@@ -131,7 +131,8 @@ class ZenboardPanel extends HTMLElement {
         .tabs button { background: transparent; color: var(--secondary-text-color); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
         .tabs button[aria-selected=true] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         [role=tabpanel][hidden] { display: none; }
-        .pad { display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
+        .mp { justify-content: center; margin-bottom: 10px; }
+        .pad { margin: 0 auto; display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
                background: var(--secondary-background-color); }
         .pad.off { opacity: .35; }
         .pad button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
@@ -325,6 +326,11 @@ class ZenboardPanel extends HTMLElement {
         <div class="warn"></div>
         </div>
         <div role="tabpanel" data-panel="remote" ${tab === "remote" ? "" : "hidden"}>
+          <div class="row mp" ${tv.media_player ? "" : "hidden"}>
+            <span class="muted">${t("Media player")}: <span class="mp-state"></span></span>
+            ${MEDIA.map((m) => `<button type="button" class="ghost" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}">${m.glyph}</button>`).join("")}
+            <select class="mp-source" aria-label="${t("Source")}"></select>
+          </div>
           <div class="pad off">
             <div class="side">${rocker("vol_up", "vol_down", "VOL")}${btn("mute")}</div>
             <div class="mid">
@@ -335,11 +341,6 @@ class ZenboardPanel extends HTMLElement {
             <div class="side">${rocker("ch_up", "ch_down", "CH")}${btn("guide")}</div>
           </div>
           <p class="muted remote-hint"></p>
-          <div class="row mp" ${tv.media_player ? "" : "hidden"}>
-            <span class="muted">${t("Media player")}: <span class="mp-state"></span></span>
-            ${MEDIA.map((m) => `<button type="button" class="ghost" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}">${m.glyph}</button>`).join("")}
-            <select class="mp-source" aria-label="${t("Source")}"></select>
-          </div>
           <details class="auto">
             <summary>${t("Use in automations")}</summary>
             <p class="muted">${t("Any automation or script can press these keys with remote.send_command.")}</p>
