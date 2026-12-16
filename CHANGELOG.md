@@ -5,6 +5,7 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Remote buttons**: each TV gets a `button` entity for every Remote-tab key (extra keys are disabled by default) and for the apps Zen Board, Netflix, Prime Video, HBO Max, Disney+, Apple TV, YouTube and the TV Apps screen, so Assist can press them ("press TV Volume up"). The Remote tab shows the app buttons under the digits. See [docs/remote.md](docs/remote.md#voice-assist).
 - **Tab**: the result of a save (or any action) stays visible at the top while you scroll, so saving far down a form no longer
   looks like nothing happened.
 - **Dashboard Calls**: removing a call also deletes the dashboard Zen Board created for it. The confirmation says so

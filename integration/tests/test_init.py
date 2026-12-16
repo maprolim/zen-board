@@ -504,3 +504,41 @@ async def test_dashboards_zen_board_created_are_recorded(hass, hass_storage, has
     await ws.send_json({"id": 1, "type": "zenboard/update", "tv": "den_tv", "created": ["b", "a", "a"]})
     res = await ws.receive_json()
     assert res["success"] and res["result"]["created"] == ["a", "b"] == zb.tvs["den_tv"]["created"]
+
+
+async def test_buttons_press_keys_and_launch_apps(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    from custom_components.zenboard import APP_BUTTONS
+    from custom_components.zenboard.button import APPS
+    from custom_components.zenboard.logic import KEYS, key_message, launch_message
+    from homeassistant.helpers import entity_registry as er
+
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, _ = await _link(await hass_client_no_auth(), admin)  # linked after setup: the platform's hook adds them
+    await hass.async_block_till_done()
+    reg = er.async_get(hass)
+    assert tuple(APPS) == APP_BUTTONS
+
+    for key, name, icon, on in KEYS:
+        entity_id = reg.async_get_entity_id("button", "zenboard", f"{tv_id}_key_{key.removeprefix('KEY_').lower()}")
+        entry = reg.async_get(entity_id)
+        assert entry and entry.disabled == (not on) and (entry.original_icon or icon) == icon
+        assert hass.states.get(entity_id) is None if not on else hass.states.get(entity_id).name.endswith(name)
+    vol = reg.async_get_entity_id("button", "zenboard", f"{tv_id}_key_volup")
+    assert hass.states.get(vol).name == "Test TV Volume up"
+    assert hass.states.get(reg.async_get_entity_id("button", "zenboard", f"{tv_id}_key_5")).name == "Test TV 5"
+
+    fake_tv.on = True
+    press = lambda e: hass.services.async_call("button", "press", {"entity_id": e}, blocking=True)  # noqa: E731
+    await press(vol)
+    assert fake_tv.sent[-1] == key_message("KEY_VOLUP")
+    for app, (_, _, app_id) in APPS.items():
+        await press(reg.async_get_entity_id("button", "zenboard", f"{tv_id}_app_{app}"))
+        assert fake_tv.sent[-1] == (key_message(app_id) if app_id.startswith("KEY_") else launch_message(app_id))
+    await admin.send_json({"id": 9, "type": "zenboard/tvs"})
+    assert (await admin.receive_json())["result"][0]["apps"] == {
+        a: reg.async_get_entity_id("button", "zenboard", f"{tv_id}_app_{a}") for a in APP_BUTTONS}
+
+    fake_tv.refuse = True
+    with pytest.raises(HomeAssistantError):
+        await press(vol)

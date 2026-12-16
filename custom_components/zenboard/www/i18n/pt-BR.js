@@ -123,6 +123,8 @@ export default {
   "Copy failed: select the text and copy it": "Não foi possível copiar: selecione o texto e copie",
   "All keys and options": "Todas as teclas e opções",
   "Show commands": "Mostrar comandos",
+  "TV apps": "Aplicativos da TV",
+  "The app buttons appear after Home Assistant restarts.": "Os botões de aplicativos aparecem depois de reiniciar o Home Assistant.",
   "Volume up": "Aumentar o volume",
   "Volume down": "Diminuir o volume",
   "Mute": "Mudo",

@@ -23,6 +23,19 @@ export const BUTTONS = [
   ...DIGITS.map((d) => ({ id: `num_${d}`, label: `Number ${d}`, glyph: String(d), key: `KEY_${d}` })),
 ];
 
+/** The app buttons under the keypad, in the order drawn: id (the integration's `button.<tv>_app_<id>`, button.py APPS), what the button
+ * shows, and its name (a UI text). The last one opens the TV's own Apps screen. */
+export const APPS = [
+  { id: "zenboard", short: "Zen Board", label: "Zen Board" },
+  { id: "netflix", short: "Netflix", label: "Netflix" },
+  { id: "prime_video", short: "Prime Video", label: "Prime Video" },
+  { id: "hbo_max", short: "HBO Max", label: "HBO Max" },
+  { id: "disney_plus", short: "Disney+", label: "Disney+" },
+  { id: "apple_tv", short: "Apple TV", label: "Apple TV" },
+  { id: "youtube", short: "YouTube", label: "YouTube" },
+  { id: "apps", short: "…", label: "TV apps" },
+];
+
 /** The tabs of a TV block (labels are UI texts, translated by the panel). */
 export const TABS = [
   { id: "settings", label: "Settings" },

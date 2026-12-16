@@ -25,6 +25,47 @@ data:
 - A key the TV does not have is ignored by the TV, not reported: Zen Board only learns whether the TV took the message.
 - If the TV refuses Zen Board (removed from its Device Connection Manager), the action fails and the TV asks again.
 
+## Buttons
+
+Every TV also gets one **button** entity per key and per app, on the same device, so Assist, dashboards and automations
+can use them (`button.press`) without writing `remote.send_command`.
+
+- Keys: every key of the Remote tab, digits included, is enabled. Extra keys (`KEY_MENU`, `KEY_SOURCE`, `KEY_INFO`,
+  `KEY_PLAY`, `KEY_PAUSE`, `KEY_REWIND`, `KEY_FF`, `KEY_STOP` and the four colour keys) exist but are disabled; enable
+  them in the entity settings. `KEY_POWER` has no button: the Power switch does it.
+- Apps: Zen Board, Netflix, Prime Video, HBO Max, Disney+, Apple TV and YouTube launch the app; **Apps** opens the TV's
+  own Apps screen (`KEY_APPS`). The app ids were taken from a QN55Q80R in Brazil; an app that is not installed on your
+  TV does nothing.
+- Entity ids come from the names (`button.<tv>_volume_up`, `button.<tv>_disney`), so look them up in the entity list.
+
+## Voice (Assist)
+
+Assist only acts on entities you expose to it (Settings > Voice assistants > Expose), and its built-in sentences cannot
+call `remote.send_command`. Expose the button entities you want (not all 30: names such as "5" or "Up" are easy to
+mishear) and say:
+
+- English: "press TV Volume up", "push TV Netflix".
+- Portuguese (pt-BR): Home Assistant has no built-in sentence for buttons. "liga TV Netflix" is understood but looks for
+  a switch or light and answers that no such device exists. Add a custom sentence file,
+  `config/custom_sentences/pt-BR/zenboard.yaml`, then restart Home Assistant:
+
+```yaml
+language: "pt-BR"
+intents:
+  HassTurnOn:
+    data:
+      - sentences:
+          - "(aperta|pressiona|aperte|pressione) {name}"
+        slots:
+          domain: button
+```
+
+  This file was not tested on a real Home Assistant (the file location cannot be written from the dev tooling); the
+  English sentence and the "liga" failure were.
+- Give a button an alias in its entity settings to say it differently ("cinco" for "5", "netflix" for "TV Netflix").
+- "Channel 123" is not one key: use a script that sends `KEY_1`, `KEY_2`, `KEY_3`, `KEY_ENTER` with
+  `remote.send_command`, or an LLM-backed Assist agent that may call it.
+
 ## Key names
 
 | Button | Key |
