@@ -488,3 +488,19 @@ async def test_doorbell_of_0_5_0_becomes_a_dashboard_call(hass, hass_storage):
         hass.states.async_set("binary_sensor.bell", "on")
         await hass.async_block_till_done()
     call.assert_called_once_with("den", "Doorbell")
+
+
+async def test_dashboards_zen_board_created_are_recorded(hass, hass_storage, hass_ws_client):
+    """An upgrade marks the dashboards Zen Board named itself; a dashboard the user picked stays theirs."""
+    hass_storage["zenboard.tvs"] = {"version": 1, "key": "zenboard.tvs", "data": {"tvs": {"den_tv": {
+        "name": "Den", "user_id": "u", "linked_at": "2026-01-01T00:00:00", "profile": {}, "overrides": {},
+        "dashboard": "zenboard-den-tv",
+        "calls": [{"name": "Door", "dashboard": "zenboard-den-tv-door"}, {"name": "Mine", "dashboard": "my-board"},
+                  {"name": "None", "dashboard": ""}]}}}}
+    await _setup(hass)
+    zb = hass.data["zenboard"]
+    assert zb.tvs["den_tv"]["created"] == ["zenboard-den-tv", "zenboard-den-tv-door"]
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "zenboard/update", "tv": "den_tv", "created": ["b", "a", "a"]})
+    res = await ws.receive_json()
+    assert res["success"] and res["result"]["created"] == ["a", "b"] == zb.tvs["den_tv"]["created"]

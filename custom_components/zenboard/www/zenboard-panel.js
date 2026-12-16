@@ -389,9 +389,55 @@ class ZenboardPanel extends HTMLElement {
       t('"{name}" added. Choose what calls it and its dashboard.', { name }));
   }
 
-  _removeCall(tv, i) {
-    if (!confirm(t('Remove "{name}"? Its dashboard stays.', { name: tv.calls[i].name }))) return;
-    this._saveCalls(tv, tv.calls.filter((_, j) => j !== i), t('"{name}" removed.', { name: tv.calls[i].name }));
+  // Dashboards Zen Board created (`tv.created`) that nothing else uses once `gone` (paths) stop using them.
+  _deletable(tv, gone) {
+    const left = [];
+    for (const o of this._tvs) {
+      const calls = o.id === tv.id ? tv.calls.filter((c) => !gone.calls.includes(c)) : o.calls;
+      left.push(...calls.map((c) => c.dashboard), ...(o.id === tv.id && gone.own ? [] : [o.dashboard]));
+    }
+    return [...new Set(gone.paths)].filter((p) => p && tv.created.includes(p) && !left.includes(p) && this._dashes.some((d) => d.url_path === p));
+  }
+
+  // Confirm with a "keep the dashboard" box (unchecked) when `canKeep`. Resolves { ok, keep }.
+  _confirmRemove(message, note, canKeep) {
+    return new Promise((resolve) => {
+      const d = document.createElement("dialog");
+      d.innerHTML = `<form method="dialog"><p>${esc(message)}</p>${note ? `<p class="muted">${esc(note)}</p>` : ""}
+        ${canKeep ? `<label class="check"><input type="checkbox" name="keep"> ${t("Keep the dashboard")}</label>` : ""}
+        <p class="row"><button value="ok" class="danger">${t("Remove")}</button> <button value="" class="ghost">${t("Cancel")}</button></p></form>`;
+      d.onclose = () => { resolve({ ok: d.returnValue === "ok", keep: !!d.querySelector("[name=keep]")?.checked }); d.remove(); };
+      this.appendChild(d);
+      d.showModal();
+    });
+  }
+
+  async _dropDashboards(paths) {
+    const list = await this._ws({ type: "lovelace/dashboards/list" });
+    for (const p of paths) {
+      const d = list.find((x) => x.url_path === p);
+      if (d) await this._ws({ type: "lovelace/dashboards/delete", dashboard_id: d.id });
+    }
+  }
+
+  async _removeCall(tv, i) {
+    const call = tv.calls[i];
+    const del = this._deletable(tv, { calls: [call], paths: [call.dashboard] });
+    const shared = call.dashboard && tv.created.includes(call.dashboard) && !del.length && this._dashes.some((d) => d.url_path === call.dashboard);
+    const { ok, keep } = await this._confirmRemove(
+      del.length ? t('Remove "{name}" and its dashboard?', { name: call.name }) : t('Remove "{name}"? Its dashboard stays.', { name: call.name }),
+      shared ? t("Another call or TV uses the dashboard /{path}, so it stays.", { path: call.dashboard })
+        : call.dashboard && !del.length ? t("The dashboard /{path} was not created by Zen Board, so it stays.", { path: call.dashboard }) : "", del.length > 0);
+    if (!ok) return;
+    const drop = keep ? [] : del;
+    try {
+      await this._ws({ type: "zenboard/update", tv: tv.id, calls: tv.calls.filter((_, j) => j !== i),
+        created: tv.created.filter((p) => !drop.includes(p)) });
+      await this._dropDashboards(drop);
+      this._load(t('"{name}" removed.', { name: call.name }));
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
+    }
   }
 
   async _callNow(tv, c) {
@@ -442,7 +488,10 @@ class ZenboardPanel extends HTMLElement {
     try {
       const existing = (await this._ws({ type: "lovelace/dashboards/list" })).find((d) => d.url_path === url_path);
       if (existing) {
-        if (!confirm(t("The dashboard /{path} already exists. Use it for this TV, without changing anything in it?", { path: url_path }))) return;
+        const mine = tv.created.includes(url_path);
+        // A name Zen Board generates but nothing remembers: left over from a call or TV that was removed.
+        if (!confirm(mine ? t("The dashboard /{path} already exists and Zen Board created it for this TV. Use it again, without changing anything in it?\n\nOK: use it.\nCancel: do nothing.", { path: url_path })
+          : t("The dashboard /{path} already exists, probably left over from a call that was removed. Use it for this TV, without changing anything in it?\n\nOK: use it (Zen Board will own it and delete it with the call).\nCancel: do nothing; delete it in Settings, Dashboards if you want a new one.", { path: url_path }))) return;
       } else {
         // The TV's own user is not admin, so the dashboard cannot be admin-only.
         await this._ws({ type: "lovelace/dashboards/create", url_path, title: `${/^tv\b/i.test(tv.name) ? "" : "TV "}${tv.name}${call ? ` · ${call.name}` : ""}`,
@@ -450,7 +499,7 @@ class ZenboardPanel extends HTMLElement {
         const config = from ? await this._ws({ type: "lovelace/config", url_path: from }) : newDashboard(tv, !!call);
         await this._ws({ type: "lovelace/config/save", url_path, config });
       }
-      await this._ws({ type: "zenboard/update", tv: tv.id,
+      await this._ws({ type: "zenboard/update", tv: tv.id, created: [...new Set([...tv.created, url_path])],
         ...(call ? { calls: tv.calls.map((x, j) => (j === i ? { ...x, dashboard: url_path } : x)) } : { dashboard: url_path }) });
       this._load(call ? t('Dashboard /{path} ready. Click "Design this dashboard".', { path: url_path })
         : t('Dashboard /{path} ready. Click "Design dashboard".', { path: url_path }));
@@ -460,15 +509,14 @@ class ZenboardPanel extends HTMLElement {
   }
 
   async _unlink(tv) {
-    if (!confirm(t('Unlink "{name}"? The TV loses access to Home Assistant right away.', { name: tv.name }))) return;
-    const dropDash = tv.dashboard && confirm(t("Delete the dashboard /{path} too? (Cancel keeps the dashboard.)", { path: tv.dashboard }));
+    const del = this._deletable(tv, { calls: tv.calls, paths: [tv.dashboard, ...tv.calls.map((c) => c.dashboard)], own: true });
+    const { ok, keep } = await this._confirmRemove(t('Unlink "{name}"? The TV loses access to Home Assistant right away.', { name: tv.name }),
+      del.length ? t("Its dashboards created by Zen Board are deleted too: {paths}.", { paths: del.map((p) => `/${p}`).join(", ") }) : "", del.length > 0);
+    if (!ok) return;
     try {
       await this._ws({ type: "zenboard/unlink", tv: tv.id });
-      if (dropDash) {
-        const d = (await this._ws({ type: "lovelace/dashboards/list" })).find((x) => x.url_path === tv.dashboard);
-        if (d) await this._ws({ type: "lovelace/dashboards/delete", dashboard_id: d.id });
-      }
-      this._load(dropDash ? t('"{name}" unlinked and its dashboard deleted.', { name: tv.name }) : t('"{name}" unlinked.', { name: tv.name }));
+      if (!keep) await this._dropDashboards(del);
+      this._load(del.length && !keep ? t('"{name}" unlinked and its dashboards deleted.', { name: tv.name }) : t('"{name}" unlinked.', { name: tv.name }));
     } catch (e) {
       this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }

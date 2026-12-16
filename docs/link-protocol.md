@@ -188,7 +188,8 @@ The token travels over HTTP on the LAN, like all of HA without TLS. Whoever uses
 with a `custom:zenboard-tv-view` view and a title. TV dashboards never show in HA's sidebar: they are created hidden,
 and the integration hides the dashboard of every linked TV at startup and when the tab assigns one (only
 `show_in_sidebar` changes). They open from the tab: **Design dashboard** (edit mode) and **Open dashboard**. If one with that name already exists, the tab asks whether to use
-it untouched. When unlinking, the tab asks whether to delete the dashboard too.
+it untouched. When unlinking, the tab deletes the dashboards Zen Board created for the TV (a "Keep the dashboard" box skips it); see
+[dashboard-calls.md](dashboard-calls.md#removing-a-call-and-its-dashboard).
 
 - **Lost TV view type.** The TV view must keep `type: custom:zenboard-tv-view`: without it the editor shows no TV
   frame, no safe border and no warnings (the TV still draws the first sections view). It gets lost when the view's

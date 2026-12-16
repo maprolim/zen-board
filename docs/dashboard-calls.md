@@ -65,6 +65,19 @@ update. The integration opens the app (`ZenBoardTV.ZenBoard`) over the TV's remo
 app sends `keep` on the first key press when `auto_off` is true and `dismiss` on Back. If the app stays away for 30 s
 in case B, the dashboard is dropped. Settings live in the TV's entry (`calls`), validated by `logic.clean_calls`.
 
+## Removing a call and its dashboard
+
+Zen Board records the dashboards it created itself (`created` in the TV's entry, never in the dashboard). Dashboards
+named `zenboard-<tv>[-<call>]` that exist before this was recorded count as created by Zen Board.
+
+- Removing a call whose dashboard Zen Board created and nothing else uses deletes it too. The confirmation says so
+  and has a "Keep the dashboard" box, unchecked by default.
+- A dashboard you chose that already existed is never deleted; the call only stops using it.
+- A dashboard another call or another TV uses stays, and the confirmation says why.
+- Unlinking a TV applies the same rule to the TV's own dashboard and all its calls' dashboards.
+- Creating a dashboard whose name already exists (for example left over from a removed call) asks before reusing it,
+  without changing it.
+
 ## Four cameras at once
 
 The 2019 TVs (Tizen 5, Chromium 63) may struggle with four live streams. `max_live_video` (the TV's profile)
