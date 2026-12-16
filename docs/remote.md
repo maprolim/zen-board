@@ -42,7 +42,8 @@ can use them (`button.press`) without writing `remote.send_command`.
 
 Each TV has a `media_player` named after the TV, so Assist's built-in media phrases reach it: turn on/off, volume up/down,
 mute, pause, continue, next/previous (channel up/down). Expose it to Assist (Settings > Voice assistants > Expose) and give
-it an alias such as "TV" if you like. Notes:
+it an alias such as "TV" if you like. Add the TV's own name as an alias too: Assist matches names and aliases, not the
+device name a nameless entity inherits. Notes:
 
 - There is no volume level: the key channel cannot read it, so "set the volume to 30%" does not work (up and down do).
 - Mute and pause/play send the TV's own keys, which toggle.
