@@ -563,6 +563,9 @@ async def test_rename_follows_device_and_optionally_ids(hass, hass_client_no_aut
 
     await update(2, name="Other name")  # without rename_ids: only the device
     assert reg.async_get("button.test_tv_5")
+    from homeassistant.helpers import device_registry as dr
+    ce = hass.config_entries.async_entries("zenboard")[0]
+    assert [(d.name, d.identifiers, d.name_by_user) for d in dr.async_entries_for_config_entry(dr.async_get(hass), ce.entry_id)] == "DEBUG"
     await update(3, name="Renamed TV", rename_ids=True)
     assert hass.data["zenboard"].tvs[tv_id]["name"] == "Renamed TV"
     from homeassistant.helpers import device_registry as dr
