@@ -40,10 +40,10 @@ class Remote(RemoteEntity):
     def __init__(self, zb: ZenBoard, tv_id: str) -> None:
         self.zb, self.tv_id = zb, tv_id
         self._attr_unique_id = f"{tv_id}_remote"
-        tv = zb.tvs[tv_id]
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, tv_id)}, name=tv["name"], manufacturer="Samsung", model=tv["profile"].get("model"),
-        )
+
+    @property
+    def device_info(self) -> DeviceInfo:  # read live: HA re-adds an entity whose ID changed, and its old name would undo a rename
+        return self.zb.device_info(self.tv_id)
 
     async def async_update(self) -> None:
         if self.tv_id in self.zb.tvs:

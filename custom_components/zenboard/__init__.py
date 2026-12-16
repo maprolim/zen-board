@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.http import KEY_HASS
@@ -380,6 +381,10 @@ class ZenBoard:
         devices = dr.async_get(self.hass)
         if dev := devices.async_get_device({(DOMAIN, tv_id)}):
             devices.async_remove_device(dev.id)  # and its power switch and remote
+
+    def device_info(self, tv_id: str) -> DeviceInfo:
+        tv = self.tvs[tv_id]
+        return DeviceInfo(identifiers={(DOMAIN, tv_id)}, name=tv["name"], manufacturer="Samsung", model=tv["profile"].get("model"))
 
     def rename_device(self, tv_id: str, old: str, new: str, rename_ids: bool) -> None:
         """The TV's device follows its name, so entity names do. Entity IDs only when asked: they break automations."""

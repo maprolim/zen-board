@@ -45,10 +45,10 @@ class TvButton(ButtonEntity):
     def __init__(self, zb: ZenBoard, tv_id: str, uid: str, name: str, icon: str) -> None:
         self.zb, self.tv_id = zb, tv_id
         self._attr_unique_id, self._attr_name, self._attr_icon = f"{tv_id}_{uid}", name, icon
-        tv = zb.tvs[tv_id]
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, tv_id)}, name=tv["name"], manufacturer="Samsung", model=tv["profile"].get("model"),
-        )
+
+    @property
+    def device_info(self) -> DeviceInfo:  # read live: HA re-adds an entity whose ID changed, and its old name would undo a rename
+        return self.zb.device_info(self.tv_id)
 
     def message(self) -> dict:
         raise NotImplementedError
