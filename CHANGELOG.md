@@ -5,8 +5,8 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
-- **Remote tab**: a media player row under the keypad (state, play, pause, stop and a source picker for the apps), calling the TV's
-  `media_player` entity. It appears once the entity exists.
+- **Media Control tab**: a new tab with the TV's `media_player` (previous/next channel, play/pause, mute, volume, stop, a source
+  menu with the apps, power). The Remote tab's "Use in automations" footer and docs/remote.md now point to the button and media player entities.
 
 ## 0.8.0
 

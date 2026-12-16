@@ -2,11 +2,14 @@
 
 ![The Remote tab of the Zen Board panel](img/panel-remote.png)
 
-Each linked TV gets a **Remote** entity (`remote.<tv>_remote`, on the TV's Zen Board device). The Remote tab of the
-Zen Board panel uses it, and so can any automation, script or dashboard: `remote.send_command` presses Samsung remote
-keys on the TV over the same channel as the power key (see [tv-power.md](tv-power.md)).
+Each linked TV gets three entities on its Zen Board device: a **Remote** (`remote.<tv>_remote`), a **button** per key and
+app (see [Buttons](#buttons)) and a **media player** (see [Voice (Assist)](#voice-assist)). The Remote tab of the Zen Board
+panel uses the remote, and so can any automation, script or dashboard: `remote.send_command` presses Samsung remote
+keys on the TV over the same channel as the power key (see [tv-power.md](tv-power.md)). Use the buttons when something
+picks one key or app (Assist, a dashboard tile), the media player for the usual media services.
 
-Under the keypad the tab has a media player row: the TV's `media_player` state, play, pause, stop and a source picker (the apps).
+The **Media Control** tab shows the media player: previous/next channel, play/pause, mute, volume, stop, a source menu (the
+apps) and power.
 
 The Remote tab has a collapsed **Use in automations** footer with the entity id and this example (copy buttons), and a
 **Show commands** switch that prints each key's name under its button.

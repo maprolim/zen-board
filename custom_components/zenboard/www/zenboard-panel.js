@@ -131,7 +131,14 @@ class ZenboardPanel extends HTMLElement {
         .tabs button { background: transparent; color: var(--secondary-text-color); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
         .tabs button[aria-selected=true] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         [role=tabpanel][hidden] { display: none; }
-        .mp { justify-content: center; margin-bottom: 10px; }
+        .media { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 280px; margin: 0 auto; }
+        .media .art { width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 8px;
+                      background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 40px; }
+        .media .mrow { display: flex; gap: 28px; align-items: center; justify-content: center; }
+        .media .mrow button { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .media .mrow .big { width: 58px; height: 58px; background: var(--primary-color); color: #fff; }
+        .media .menu { width: 100%; display: flex; flex-direction: column; }
+        .media[data-off] button:not([data-btn=power]) { opacity: .4; pointer-events: none; }
         .pad { margin: 0 auto; display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
                background: var(--secondary-background-color); }
         .pad.off { opacity: .35; }
@@ -200,10 +207,6 @@ class ZenboardPanel extends HTMLElement {
       });
       el.querySelector(".add-call").onsubmit = (ev) => this._addCall(ev, tv);
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
-      el.querySelector(".mp-source").onchange = (ev) => {
-        if (ev.target.value) this._media(tv, "select_source", { source: ev.target.value });
-        ev.target.value = "";
-      };
       el.querySelector(".show-cmds").onchange = (ev) => el.querySelector(".pad").classList.toggle("cmds", ev.target.checked);
       el.onclick = (ev) => {
         const cp = ev.target.closest("[data-copy]");
@@ -213,7 +216,16 @@ class ZenboardPanel extends HTMLElement {
           setTimeout(() => (cp.textContent = label), 2000);
         }
         const mp = ev.target.closest("[data-mp]")?.dataset.mp;
-        if (mp) this._media(tv, mp);
+        if (mp) {
+          const m = MEDIA.find((x) => x.id === mp);
+          this._media(tv, m.service, m.data);
+        }
+        const src = ev.target.closest("[data-src]")?.dataset.src;
+        if (src) {
+          this._media(tv, "select_source", { source: src });
+          el.querySelector(".menu").hidden = true;
+        }
+        if (ev.target.closest("[data-sources]")) el.querySelector(".menu").hidden = !el.querySelector(".menu").hidden;
         const id = ev.target.closest("[data-btn]")?.dataset.btn;
         if (id) this._press(tv, id);
       };
@@ -248,13 +260,13 @@ class ZenboardPanel extends HTMLElement {
     }
   }
 
-  // The media player row: its state, and the source picker (the entity's own source list; the TV's current app is not readable).
+  // The Media Control tab: the entity's state and its source list (the TV's current app is not readable).
   _mediaPlayer(box, tv, on) {
     const st = this._hass?.states[tv.media_player];
     box.querySelector(".mp-state").textContent = st ? t(st.state === "off" ? "off" : "playing") : "";
-    const sel = box.querySelector(".mp-source"), list = st?.attributes.source_list || [];
-    if (sel.options.length !== list.length + 1) sel.innerHTML = `<option value="">${t("Source")}</option>` + list.map((s) => `<option>${esc(s)}</option>`).join("");
-    box.querySelectorAll(".mp button, .mp select").forEach((b) => (b.disabled = !on));
+    box.querySelector(".media").toggleAttribute("data-off", !on);
+    const menu = box.querySelector(".menu"), list = st?.attributes.source_list || [];
+    if (menu.children.length !== list.length) menu.innerHTML = list.map((s) => `<button type="button" class="ghost" data-src="${esc(s)}">${esc(s)}</button>`).join("");
   }
 
   async _media(tv, service, data = {}) {
@@ -326,11 +338,6 @@ class ZenboardPanel extends HTMLElement {
         <div class="warn"></div>
         </div>
         <div role="tabpanel" data-panel="remote" ${tab === "remote" ? "" : "hidden"}>
-          <div class="row mp" ${tv.media_player ? "" : "hidden"}>
-            <span class="muted">${t("Media player")}: <span class="mp-state"></span></span>
-            ${MEDIA.map((m) => `<button type="button" class="ghost" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}">${m.glyph}</button>`).join("")}
-            <select class="mp-source" aria-label="${t("Source")}"></select>
-          </div>
           <div class="pad off">
             <div class="side">${rocker("vol_up", "vol_down", "VOL")}${btn("mute")}</div>
             <div class="mid">
@@ -348,11 +355,30 @@ class ZenboardPanel extends HTMLElement {
             <pre>${esc(sendCommandYaml(tv.remote))}</pre>
             <p><button type="button" class="ghost" data-copy="${esc(sendCommandYaml(tv.remote))}">${t("Copy")}</button>
               <a href="https://github.com/maprolim/zen-board/blob/main/docs/remote.md" target="_blank" rel="noopener">${t("All keys and options")}</a></p>
+            <p class="muted">${t("Each key and app is also a button entity (button.press), and the TV has a media player entity.")}
+              <a href="https://github.com/maprolim/zen-board/blob/main/docs/remote.md#buttons" target="_blank" rel="noopener">${t("Buttons and media player")}</a></p>
             <label class="check"><input type="checkbox" class="show-cmds"> ${t("Show commands")}</label>
           </details>
         </div>
+        <div role="tabpanel" data-panel="media" ${tab === "media" ? "" : "hidden"}>${this._mediaTab(tv)}</div>
         <div role="tabpanel" data-panel="calls" ${tab === "calls" ? "" : "hidden"}>${this._callsTab(tv)}</div>
       </div></div>`;
+  }
+
+  _mediaTab(tv) {
+    if (!tv.media_player) return `<p class="muted">${t("The media player appears after Home Assistant restarts.")}</p>`;
+    const b = (m, cls = "") => `<button type="button" class="ghost ${cls}" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}"><ha-icon icon="mdi:${m.icon}"></ha-icon></button>`;
+    const [prev, play, next, mute, down, up, stop] = MEDIA;
+    return `<div class="media">
+      <div class="art"><ha-icon icon="mdi:music-note"></ha-icon></div>
+      <div class="muted mp-state"></div>
+      <div class="mrow">${b(prev)}${b(play, "big")}${b(next)}</div>
+      <div class="mrow">${b(mute)}${b(down)}${b(up)}</div>
+      <div class="mrow">${b(stop)}
+        <button type="button" class="ghost" data-sources title="${t("Source")}" aria-label="${t("Source")}"><ha-icon icon="mdi:import"></ha-icon></button>
+        <button type="button" class="ghost" data-btn="power" title="${t("Turn the TV on")} / ${t("Turn the TV off")}"><ha-icon icon="mdi:power"></ha-icon></button></div>
+      <div class="menu" hidden></div>
+    </div>`;
   }
 
   _callsTab(tv) {
