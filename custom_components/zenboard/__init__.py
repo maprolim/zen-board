@@ -384,7 +384,8 @@ class ZenBoard:
     def rename_device(self, tv_id: str, old: str, new: str, rename_ids: bool) -> None:
         """The TV's device follows its name, so entity names do. Entity IDs only when asked: they break automations."""
         devices = dr.async_get(self.hass)
-        if not (dev := devices.async_get_device({(DOMAIN, tv_id)})):
+        # Not async_get_device: newer HA refuses it, and older HA has no replacement.
+        if not (dev := next((d for d in devices.devices.values() if (DOMAIN, tv_id) in d.identifiers), None)):
             return
         devices.async_update_device(dev.id, name=new)
         if not rename_ids:

@@ -566,7 +566,7 @@ async def test_rename_follows_device_and_optionally_ids(hass, hass_client_no_aut
     await update(3, name="Renamed TV", rename_ids=True)
     assert hass.data["zenboard"].tvs[tv_id]["name"] == "Renamed TV"
     from homeassistant.helpers import device_registry as dr
-    assert dr.async_get(hass).async_get_device({("zenboard", tv_id)}).name == "Renamed TV"
+    assert {d.name for d in dr.async_get(hass).devices.values() if ("zenboard", tv_id) in d.identifiers} == {"Renamed TV"}
     assert reg.async_get("button.test_tv_5") is None
     five = reg.async_get("button.renamed_tv_5")
     assert five.aliases == {"TV cinco"} and five.options["conversation"]["should_expose"]
