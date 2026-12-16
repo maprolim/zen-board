@@ -553,8 +553,8 @@ async def test_rename_follows_device_and_optionally_ids(hass, hass_client_no_aut
     tv_id, _ = await _link(await hass_client_no_auth(), admin)
     reg = er.async_get(hass)
     reg.async_update_entity("button.test_tv_netflix", new_entity_id="button.my_netflix")  # customised by the user
-    reg.async_update_entity("button.test_tv_5", aliases={"TV cinco"}, options_domain="conversation",
-                            options={"should_expose": True})
+    reg.async_update_entity("button.test_tv_5", aliases={"TV cinco"})
+    reg.async_update_entity_options("button.test_tv_5", "conversation", {"should_expose": True})
     reg.async_get_or_create("button", "other", "x", suggested_object_id="renamed_tv_apps")  # the new ID is taken
 
     async def update(i, **kw):

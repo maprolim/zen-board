@@ -387,7 +387,7 @@ class ZenBoard:
         if not (dev := devices.async_get_device({(DOMAIN, tv_id)})):
             return
         devices.async_update_device(dev.id, name=new)
-        if not rename_ids or dev.name_by_user:  # a name the user set on the device wins: nothing changed on screen
+        if not rename_ids:
             return
         registry = er.async_get(self.hass)
         for e in er.async_entries_for_device(registry, dev.id, include_disabled_entities=True):
