@@ -24,12 +24,13 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.network import is_cloud_connection
 from homeassistant.helpers.storage import Store
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify as ha_slugify
 from homeassistant.util.network import is_local
 
 from . import samsung
@@ -381,6 +382,30 @@ class ZenBoard:
         if dev := devices.async_get_device({(DOMAIN, tv_id)}):
             devices.async_remove_device(dev.id)  # and its power switch and remote
 
+    def device_info(self, tv_id: str) -> DeviceInfo:
+        tv = self.tvs[tv_id]
+        return DeviceInfo(identifiers={(DOMAIN, tv_id)}, name=tv["name"], manufacturer="Samsung", model=tv["profile"].get("model"))
+
+    def rename_device(self, tv_id: str, old: str, new: str, rename_ids: bool) -> None:
+        """The TV's device follows its name, so entity names do. Entity IDs only when asked: they break automations."""
+        devices = dr.async_get(self.hass)
+        # Not async_get_device nor `.devices.values()`: newer HA refuses both, and older HA has no replacement.
+        entries = (e for entry in self.hass.config_entries.async_entries(DOMAIN) for e in dr.async_entries_for_config_entry(devices, entry.entry_id))
+        if not (dev := next((d for d in entries if (DOMAIN, tv_id) in d.identifiers), None)):
+            return
+        devices.async_update_device(dev.id, name=new)
+        if not rename_ids:
+            return
+        registry = er.async_get(self.hass)
+        for e in er.async_entries_for_device(registry, dev.id, include_disabled_entities=True):
+            part = ha_slugify(e.original_name or "")
+            # Only IDs HA built from a name the TV had (the first name made the TV's id): a customised one is left alone.
+            if not part or e.entity_id not in {f"{e.domain}.{p}_{part}" for p in (ha_slugify(old), tv_id)}:
+                continue
+            target = f"{e.domain}.{ha_slugify(new)}_{part}"
+            if registry.async_get(target) is None and target not in self.hass.states.async_entity_ids(e.domain):
+                registry.async_update_entity(e.entity_id, new_entity_id=target)
+
     async def _remove_user(self, user_id: str) -> None:
         if user := await self.hass.auth.async_get_user(user_id):
             await self.hass.auth.async_remove_user(user)
@@ -574,7 +599,7 @@ async def ws_unlink(hass, connection, msg):
 @websocket_api.websocket_command(
     {vol.Required("type"): "zenboard/update", vol.Required("tv"): str,
      vol.Optional("name"): vol.All(str, vol.Length(1, 40)),
-     vol.Optional("dashboard"): vol.Any(None, str),
+     vol.Optional("dashboard"): vol.Any(None, str), vol.Optional("rename_ids"): bool,
      vol.Optional("overrides"): dict, vol.Optional("calls"): list,
      vol.Optional("created"): [str]}  # dashboards Zen Board created for this TV (the panel deletes only those)
 )
@@ -602,9 +627,12 @@ async def ws_update(hass, connection, msg):
     if "created" in msg:
         tv["created"] = sorted(set(msg["created"]))
     tv["overrides"] = {k: v for k, v in {**tv["overrides"], **overrides}.items() if v is not None}
+    old_name = tv["name"]
     for key in ("name", "dashboard"):
         if key in msg:
             tv[key] = msg[key]
+    if tv["name"] != old_name:
+        zb.rename_device(msg["tv"], old_name, tv["name"], msg.get("rename_ids", False))
     if "name" in msg and (user := await hass.auth.async_get_user(tv["user_id"])):
         await hass.auth.async_update_user(user, name=f"Zen Board · {msg['name']}")
     zb.save()

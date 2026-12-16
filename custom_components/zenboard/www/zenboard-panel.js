@@ -483,9 +483,12 @@ class ZenboardPanel extends HTMLElement {
     const f = new FormData(ev.target);
     const num = (v, k = 1) => (v === "" ? null : Number(v) / k);
     const name = f.get("name").trim();
+    const renamed = name && name !== tv.name;
+    // Entity IDs built from the old name can be renamed too; automations that use them would break, so ask.
+    const rename_ids = renamed && confirm(t("Also rename the entity IDs that still use the old name (for example {old} to {new})?\n\nAutomations, scripts and dashboards that use the old IDs stop working.\n\nOK: rename them.\nCancel: only the device name changes.", { old: `button.${slug(tv.name).replace(/-/g, "_")}_netflix`, new: `button.${slug(name).replace(/-/g, "_")}_netflix` }));
     try {
       // fill_width is on by default: store only "off", so clearing it follows the default again.
-      await this._ws({ type: "zenboard/update", tv: tv.id, ...(name && name !== tv.name ? { name } : {}), overrides: {
+      await this._ws({ type: "zenboard/update", tv: tv.id, ...(renamed ? { name, rename_ids } : {}), overrides: {
         aspect: f.get("aspect") || null, zoom: num(f.get("zoom")), safe_area: num(f.get("safe"), 100),
         fill_width: f.get("fill") ? null : false,
       } });
