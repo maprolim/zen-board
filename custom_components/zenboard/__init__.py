@@ -52,7 +52,7 @@ LAUNCH_EVERY = 4  # seconds
 GRACE = 30  # seconds the TV app may be away before the dashboard call is dropped
 SIGNAL = f"{DOMAIN}_tv_changed"  # payload: tv_id whose profile, name or connected state changed
 APP_BUTTONS = ("zenboard", "netflix", "prime_video", "hbo_max", "disney_plus", "apple_tv", "youtube", "apps")  # button.py APPS
-PLATFORMS = ["switch", "remote", "button"]
+PLATFORMS = ["switch", "remote", "button", "media_player"]
 WAKE_TRIES = 20  # Wake-on-LAN packets before giving up: a TV off for hours can miss the first ones
 WAKE_EVERY = 3  # seconds
 
@@ -70,6 +70,7 @@ class ZenBoard:
         self.unsubs: list = []
         self.add_power = None  # set by switch.py: adds the power switch of a newly linked TV
         self.add_remote = None  # set by remote.py: adds the remote entity of a newly linked TV
+        self.add_media_player = None  # set by media_player.py: adds the media player of a newly linked TV
         self.add_buttons = None  # set by button.py: adds the key and app buttons of a newly linked TV
         self.remote_lock = asyncio.Lock()  # one remote connection at a time: the TV asks to allow each new one
 
@@ -349,6 +350,8 @@ class ZenBoard:
                 self.add_power(tv_id)
             if self.add_remote:
                 self.add_remote(tv_id)
+            if self.add_media_player:
+                self.add_media_player(tv_id)
             if self.add_buttons:
                 self.add_buttons(tv_id)
         self.learn(tv_id, [p.ip])

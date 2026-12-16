@@ -573,3 +573,48 @@ async def test_rename_follows_device_and_optionally_ids(hass, hass_client_no_aut
     assert reg.async_get("switch.renamed_tv_power") and reg.async_get("remote.renamed_tv_remote")
     assert reg.async_get("button.my_netflix")  # customised: left alone
     assert reg.async_get("button.test_tv_apps")  # target taken: skipped
+
+
+async def test_media_player_maps_services_to_keys_and_apps(hass, hass_client_no_auth, hass_ws_client, fake_tv):
+    from custom_components.zenboard.button import APPS
+    from custom_components.zenboard.logic import key_message, launch_message
+    from homeassistant.components.media_player import MediaPlayerEntityFeature as F
+    from homeassistant.helpers import entity_registry as er
+
+    await _setup(hass)
+    admin = await hass_ws_client(hass)
+    tv_id, _ = await _link(await hass_client_no_auth(), admin)
+    await hass.async_block_till_done()
+    entity_id = er.async_get(hass).async_get_entity_id("media_player", "zenboard", f"{tv_id}_media_player")
+    assert entity_id == "media_player.test_tv"  # named after the device, nothing appended
+    state = hass.states.get(entity_id)
+    assert state.state == "off"
+    assert state.attributes["supported_features"] == (
+        F.TURN_ON | F.TURN_OFF | F.VOLUME_STEP | F.VOLUME_MUTE | F.PLAY | F.PAUSE | F.STOP | F.NEXT_TRACK
+        | F.PREVIOUS_TRACK | F.SELECT_SOURCE)  # no VOLUME_SET: the volume cannot be read back
+    assert state.attributes["source_list"] == [name for name, _, _ in APPS.values()]
+
+    fake_tv.on, fake_tv.wakes_it = True, True
+    await hass.services.async_call("media_player", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert hass.states.get(entity_id).state == "playing"  # on: Assist's pause and next only match a playing player
+    call = lambda service, **data: hass.services.async_call(  # noqa: E731
+        "media_player", service, {"entity_id": entity_id, **data}, blocking=True)
+    for service, key, data in (
+            ("volume_up", "KEY_VOLUP", {}), ("volume_down", "KEY_VOLDOWN", {}),
+            ("volume_mute", "KEY_MUTE", {"is_volume_muted": True}), ("media_play", "KEY_PLAY", {}),
+            ("media_pause", "KEY_PAUSE", {}), ("media_stop", "KEY_STOP", {}),
+            ("media_next_track", "KEY_CHUP", {}), ("media_previous_track", "KEY_CHDOWN", {})):
+        await call(service, **data)
+        assert fake_tv.sent[-1] == key_message(key), service
+    await call("select_source", source="Netflix")
+    assert fake_tv.sent[-1] == launch_message(APPS["netflix"][2])
+    await call("select_source", source="Apps")
+    assert fake_tv.sent[-1] == key_message("KEY_APPS")
+    with pytest.raises(Exception):  # not in source_list: refused by the service schema or the entity
+        await call("select_source", source="Nope")
+    await hass.services.async_call("media_player", "turn_off", {"entity_id": entity_id}, blocking=True)
+    assert hass.states.get(entity_id).state == "off"
+
+    fake_tv.refuse = True
+    with pytest.raises(HomeAssistantError):
+        await call("volume_up")

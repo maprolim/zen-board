@@ -40,8 +40,18 @@ can use them (`button.press`) without writing `remote.send_command`.
 
 ## Voice (Assist)
 
-Every Remote key and app is a `button` entity. Expose the ones you want to Assist (Settings > Voice assistants > Expose).
-How Assist understands what you say (sentences, aliases, languages) is set up in Home Assistant, not in Zen Board: see
+Each TV has a `media_player` named after the TV, so Assist's built-in media phrases reach it: turn on/off, volume up/down,
+mute, pause, continue, next/previous (channel up/down). Expose it to Assist (Settings > Voice assistants > Expose) and give
+it an alias such as "TV" if you like. Notes:
+
+- There is no volume level: the key channel cannot read it, so "set the volume to 30%" does not work (up and down do).
+- Mute and pause/play send the TV's own keys, which toggle.
+- Zen Board reports the player as playing while the TV is on, because Assist's pause and next only match a playing player.
+- Home Assistant has no built-in phrase for choosing a source, so apps are not reachable through the media player by voice
+  (`media_player.select_source` works in automations). For an app, expose its `button` entity and say "press the Netflix button".
+
+The Remote keys and apps are also `button` entities you can expose. How Assist understands what you say (sentences, aliases,
+languages) is set up in Home Assistant, not in Zen Board: see
 [custom sentences](https://www.home-assistant.io/voice_control/custom_sentences/) and
 [aliases](https://www.home-assistant.io/voice_control/aliases/).
 "Channel 123" is not one key: use a script that sends `KEY_1`, `KEY_2`, `KEY_3`, `KEY_ENTER` with `remote.send_command`.
