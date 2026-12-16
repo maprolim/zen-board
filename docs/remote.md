@@ -40,31 +40,11 @@ can use them (`button.press`) without writing `remote.send_command`.
 
 ## Voice (Assist)
 
-Assist only acts on entities you expose to it (Settings > Voice assistants > Expose), and its built-in sentences cannot
-call `remote.send_command`. Expose the button entities you want (not all 30: names such as "5" or "Up" are easy to
-mishear) and say:
-
-- English: "press TV Volume up", "push TV Netflix".
-- Portuguese (pt-BR): Home Assistant has no built-in sentence for buttons. "liga TV Netflix" is understood but looks for
-  a switch or light and answers that no such device exists. Add a custom sentence file,
-  `config/custom_sentences/pt-BR/zenboard.yaml`, then restart Home Assistant:
-
-```yaml
-language: "pt-BR"
-intents:
-  HassTurnOn:
-    data:
-      - sentences:
-          - "(aperta|pressiona|aperte|pressione) {name}"
-        slots:
-          domain: button
-```
-
-  This file was not tested on a real Home Assistant (the file location cannot be written from the dev tooling); the
-  English sentence and the "liga" failure were.
-- Give a button an alias in its entity settings to say it differently ("cinco" for "5", "netflix" for "TV Netflix").
-- "Channel 123" is not one key: use a script that sends `KEY_1`, `KEY_2`, `KEY_3`, `KEY_ENTER` with
-  `remote.send_command`, or an LLM-backed Assist agent that may call it.
+Every Remote key and app is a `button` entity. Expose the ones you want to Assist (Settings > Voice assistants > Expose).
+How Assist understands what you say (sentences, aliases, languages) is set up in Home Assistant, not in Zen Board: see
+[custom sentences](https://www.home-assistant.io/voice_control/custom_sentences/) and
+[aliases](https://www.home-assistant.io/voice_control/aliases/).
+"Channel 123" is not one key: use a script that sends `KEY_1`, `KEY_2`, `KEY_3`, `KEY_ENTER` with `remote.send_command`.
 
 ## Key names
 
