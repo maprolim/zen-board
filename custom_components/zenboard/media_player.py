@@ -77,11 +77,13 @@ class Tv(MediaPlayerEntity):
 
     async def async_turn_on(self) -> None:
         self._set_on(await self.zb.turn_on(self.tv_id))
+        self.async_write_ha_state()
 
     async def async_turn_off(self) -> None:
         if await self.zb.turn_off(self.tv_id):
             self._set_on(False)
             self.zb.dismiss(self.tv_id)  # same as the power switch: an alert on a TV just switched off is over
+            self.async_write_ha_state()
 
     async def press(self, message: dict) -> None:
         if not await self.zb.remote(self.tv_id, [message]):
