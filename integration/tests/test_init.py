@@ -495,8 +495,8 @@ async def test_dashboards_zen_board_created_are_recorded(hass, hass_storage, has
     hass_storage["zenboard.tvs"] = {"version": 1, "key": "zenboard.tvs", "data": {"tvs": {"den_tv": {
         "name": "Den", "user_id": "u", "linked_at": "2026-01-01T00:00:00", "profile": {}, "overrides": {},
         "dashboard": "zenboard-den-tv",
-        "calls": [{"name": "Door", "dashboard": "zenboard-den-tv-door"}, {"name": "Mine", "dashboard": "my-board"},
-                  {"name": "None", "dashboard": ""}]}}}}
+        "calls": [{"name": "Door", "entity": "", "dashboard": "zenboard-den-tv-door"},
+                  {"name": "Mine", "entity": "", "dashboard": "my-board"}, {"name": "None", "entity": "", "dashboard": ""}]}}}}
     await _setup(hass)
     zb = hass.data["zenboard"]
     assert zb.tvs["den_tv"]["created"] == ["zenboard-den-tv", "zenboard-den-tv-door"]
