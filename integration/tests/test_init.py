@@ -587,6 +587,8 @@ async def test_media_player_maps_services_to_keys_and_apps(hass, hass_client_no_
     await hass.async_block_till_done()
     entity_id = er.async_get(hass).async_get_entity_id("media_player", "zenboard", f"{tv_id}_media_player")
     assert entity_id == "media_player.test_tv"  # named after the device, nothing appended
+    await admin.send_json({"id": 90, "type": "zenboard/tvs"})
+    assert (await admin.receive_json())["result"][0]["media_player"] == entity_id  # the Remote tab's media player row
     state = hass.states.get(entity_id)
     assert state.state == "off"
     assert state.attributes["supported_features"] == (

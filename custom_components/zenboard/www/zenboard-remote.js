@@ -36,6 +36,14 @@ export const APPS = [
   { id: "apps", short: "…", label: "TV apps" },
 ];
 
+/** The media player row under the keypad: id (the `media_player` service), label (a UI text) and glyph. Same keys as the pad, as the
+ * entity's services, so what the row does is what Assist and automations get. */
+export const MEDIA = [
+  { id: "media_play", label: "Play", glyph: "▶" },
+  { id: "media_pause", label: "Pause", glyph: "⏸" },
+  { id: "media_stop", label: "Stop", glyph: "⏹" },
+];
+
 /** The tabs of a TV block (labels are UI texts, translated by the panel). */
 export const TABS = [
   { id: "settings", label: "Settings" },

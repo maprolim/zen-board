@@ -1,7 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
-import { APPS, BUTTONS, copyText, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
+import { APPS, BUTTONS, copyText, MEDIA, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
 // The integration loads this file as zenboard-panel.js?v=<manifest version>.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 
@@ -199,6 +199,10 @@ class ZenboardPanel extends HTMLElement {
       });
       el.querySelector(".add-call").onsubmit = (ev) => this._addCall(ev, tv);
       el.querySelector(".unlink").onclick = () => this._unlink(tv);
+      el.querySelector(".mp-source").onchange = (ev) => {
+        if (ev.target.value) this._media(tv, "select_source", { source: ev.target.value });
+        ev.target.value = "";
+      };
       el.querySelector(".show-cmds").onchange = (ev) => el.querySelector(".pad").classList.toggle("cmds", ev.target.checked);
       el.onclick = (ev) => {
         const cp = ev.target.closest("[data-copy]");
@@ -207,6 +211,8 @@ class ZenboardPanel extends HTMLElement {
           cp.textContent = copyText(cp.dataset.copy) ? t("Copied") : t("Copy failed: select the text and copy it");
           setTimeout(() => (cp.textContent = label), 2000);
         }
+        const mp = ev.target.closest("[data-mp]")?.dataset.mp;
+        if (mp) this._media(tv, mp);
         const id = ev.target.closest("[data-btn]")?.dataset.btn;
         if (id) this._press(tv, id);
       };
@@ -231,12 +237,30 @@ class ZenboardPanel extends HTMLElement {
       const on = this._hass?.states[tv.power]?.state === "on";
       pwr.hidden = !tv.power;
       hint.textContent = on ? "" : t("Turn the TV on to use the remote.");
+      this._mediaPlayer(box, tv, on);
       pad.classList.toggle("off", !on);
       pad.querySelectorAll("button").forEach((b) => (b.disabled = !on));
       pwr.classList.toggle("on", on);
       const label = on ? t("Turn the TV off") : t("Turn the TV on");
       pwr.title = label;
       pwr.setAttribute("aria-label", label);
+    }
+  }
+
+  // The media player row: its state, and the source picker (the entity's own source list; the TV's current app is not readable).
+  _mediaPlayer(box, tv, on) {
+    const st = this._hass?.states[tv.media_player];
+    box.querySelector(".mp-state").textContent = st ? t(st.state === "off" ? "off" : "playing") : "";
+    const sel = box.querySelector(".mp-source"), list = st?.attributes.source_list || [];
+    if (sel.options.length !== list.length + 1) sel.innerHTML = `<option value="">${t("Source")}</option>` + list.map((s) => `<option>${esc(s)}</option>`).join("");
+    box.querySelectorAll(".mp button, .mp select").forEach((b) => (b.disabled = !on));
+  }
+
+  async _media(tv, service, data = {}) {
+    try {
+      await this._hass.callService("media_player", service, { entity_id: tv.media_player, ...data });
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -311,6 +335,11 @@ class ZenboardPanel extends HTMLElement {
             <div class="side">${rocker("ch_up", "ch_down", "CH")}${btn("guide")}</div>
           </div>
           <p class="muted remote-hint"></p>
+          <div class="row mp" ${tv.media_player ? "" : "hidden"}>
+            <span class="muted">${t("Media player")}: <span class="mp-state"></span></span>
+            ${MEDIA.map((m) => `<button type="button" class="ghost" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}">${m.glyph}</button>`).join("")}
+            <select class="mp-source" aria-label="${t("Source")}"></select>
+          </div>
           <details class="auto">
             <summary>${t("Use in automations")}</summary>
             <p class="muted">${t("Any automation or script can press these keys with remote.send_command.")}</p>
