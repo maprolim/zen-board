@@ -47,7 +47,7 @@ mishear) and say:
 - English: "press TV Volume up", "push TV Netflix".
 - Portuguese (pt-BR): Home Assistant has no built-in sentence for buttons. "liga TV Netflix" is understood but looks for
   a switch or light and answers that no such device exists. Add a custom sentence file,
-  `config/custom_sentences/pt-BR/zenboard.yaml`, then restart Home Assistant:
+  `config/custom_sentences/pt-BR/zenboard.yaml`, then restart Home Assistant (or reload Assist):
 
 ```yaml
 language: "pt-BR"
@@ -60,8 +60,9 @@ intents:
           domain: button
 ```
 
-  This file was not tested on a real Home Assistant (the file location cannot be written from the dev tooling); the
-  English sentence and the "liga" failure were.
+  `conversation.reload` also loads it. Say the button's full name, TV name included: with a TV named "TV Sala",
+  "aperta TV Sala Netflix" presses the button and Assist answers "botão ligado"; "aperta TV Netflix" answers that no
+  such device exists.
 - Give a button an alias in its entity settings to say it differently ("cinco" for "5", "netflix" for "TV Netflix").
 - "Channel 123" is not one key: use a script that sends `KEY_1`, `KEY_2`, `KEY_3`, `KEY_ENTER` with
   `remote.send_command`, or an LLM-backed Assist agent that may call it.
