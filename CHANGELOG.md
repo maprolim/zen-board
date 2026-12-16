@@ -5,6 +5,9 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Media player**: each TV gets a `media_player` (turn on/off, volume up/down, mute, play, pause, stop, next/previous as channel
+  up/down, and the apps as sources), so Assist's built-in phrases ("turn off the TV", "volume up", "pause") work. No volume level:
+  the TV's keys cannot read it. See [docs/remote.md](docs/remote.md#voice-assist).
 - **Renaming a TV** in the tab now renames its device at once (before, only after a restart), so the names of its entities follow.
   The tab asks whether to rename the entity IDs that still use the old name too (`button.tv_sala_netflix` to
   `button.televisao_netflix`): IDs you changed yourself, or whose new name is taken, are left alone. Exposure to Assist and aliases stay.
