@@ -107,7 +107,9 @@ class ZenboardPanel extends HTMLElement {
         button.ghost { background: transparent; color: var(--primary-color); border: 1px solid var(--primary-color); }
         button.danger { background: var(--error-color, #c00); }
         .muted { color: var(--secondary-text-color); font-size: 13px; }
-        .note { padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color); }
+        /* Sticky: a save far down a long form still shows its result without scrolling up. */
+        .note { position: sticky; top: 8px; z-index: 5; padding: 10px 14px; border-radius: 8px; background: var(--secondary-background-color);
+          border-left: 4px solid var(--primary-color); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
         .note:empty { display: none; }
         .warn { color: var(--warning-color, #b70); font-size: 13px; white-space: pre-line; }
         h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 18px; margin: 0 0 4px; }

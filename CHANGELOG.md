@@ -5,6 +5,8 @@ Versions of the integration and the TV app (one tag, `vX.Y.Z`). The installer ad
 
 ## Unreleased
 
+- **Tab**: the result of a save (or any action) stays visible at the top while you scroll, so saving far down a form no longer
+  looks like nothing happened.
 - **Dashboard Calls**: removing a call also deletes the dashboard Zen Board created for it. The confirmation says so
   ("Remove \"X\" and its dashboard?") and has an unchecked "Keep the dashboard" box. A dashboard you picked yourself,
   or one another call or TV still uses, is never deleted; the confirmation says why. Unlinking a TV applies the same
