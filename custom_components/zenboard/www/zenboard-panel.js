@@ -1,7 +1,7 @@
 // Zen Board sidebar panel: link TVs by code, edit their profile, create their dashboard, unlink.
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "./zenboard-check.js?v=0.3.0";
 import { setLanguage, t } from "./zenboard-i18n.js?v=0.3.0";
-import { APPS, BUTTONS, copyText, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
+import { APPS, BUTTONS, copyText, MEDIA, sendCommandYaml, TABS } from "./zenboard-remote.js?v=0.3.0";
 // The integration loads this file as zenboard-panel.js?v=<manifest version>.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 
@@ -131,7 +131,15 @@ class ZenboardPanel extends HTMLElement {
         .tabs button { background: transparent; color: var(--secondary-text-color); border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
         .tabs button[aria-selected=true] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
         [role=tabpanel][hidden] { display: none; }
-        .pad { display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
+        .media { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 280px; margin: 0 auto; }
+        .media .art { width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 8px;
+                      background: var(--secondary-background-color); color: var(--secondary-text-color); --mdc-icon-size: 40px; }
+        .media .mrow { display: flex; gap: 28px; align-items: center; justify-content: center; }
+        .media .mrow button { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .media .mrow .big { width: 58px; height: 58px; background: var(--primary-color); color: #fff; }
+        .media .menu { width: 100%; display: flex; flex-direction: column; }
+        .media[data-off] button:not([data-btn=power]) { opacity: .4; pointer-events: none; }
+        .pad { margin: 0 auto; display: flex; gap: 14px; align-items: flex-start; width: fit-content; padding: 10px 14px; border-radius: 20px;
                background: var(--secondary-background-color); }
         .pad.off { opacity: .35; }
         .pad button { padding: 0; min-width: 0; height: 40px; font-size: 18px; line-height: 1; }
@@ -207,6 +215,17 @@ class ZenboardPanel extends HTMLElement {
           cp.textContent = copyText(cp.dataset.copy) ? t("Copied") : t("Copy failed: select the text and copy it");
           setTimeout(() => (cp.textContent = label), 2000);
         }
+        const mp = ev.target.closest("[data-mp]")?.dataset.mp;
+        if (mp) {
+          const m = MEDIA.find((x) => x.id === mp);
+          this._media(tv, m.service, m.data);
+        }
+        const src = ev.target.closest("[data-src]")?.dataset.src;
+        if (src) {
+          this._media(tv, "select_source", { source: src });
+          el.querySelector(".menu").hidden = true;
+        }
+        if (ev.target.closest("[data-sources]")) el.querySelector(".menu").hidden = !el.querySelector(".menu").hidden;
         const id = ev.target.closest("[data-btn]")?.dataset.btn;
         if (id) this._press(tv, id);
       };
@@ -231,12 +250,30 @@ class ZenboardPanel extends HTMLElement {
       const on = this._hass?.states[tv.power]?.state === "on";
       pwr.hidden = !tv.power;
       hint.textContent = on ? "" : t("Turn the TV on to use the remote.");
+      this._mediaPlayer(box, tv, on);
       pad.classList.toggle("off", !on);
       pad.querySelectorAll("button").forEach((b) => (b.disabled = !on));
       pwr.classList.toggle("on", on);
       const label = on ? t("Turn the TV off") : t("Turn the TV on");
       pwr.title = label;
       pwr.setAttribute("aria-label", label);
+    }
+  }
+
+  // The Media Control tab: the entity's state and its source list (the TV's current app is not readable).
+  _mediaPlayer(box, tv, on) {
+    const st = this._hass?.states[tv.media_player];
+    box.querySelector(".mp-state").textContent = st ? t(st.state === "off" ? "off" : "playing") : "";
+    box.querySelector(".media").toggleAttribute("data-off", !on);
+    const menu = box.querySelector(".menu"), list = st?.attributes.source_list || [];
+    if (menu.children.length !== list.length) menu.innerHTML = list.map((s) => `<button type="button" class="ghost" data-src="${esc(s)}">${esc(s)}</button>`).join("");
+  }
+
+  async _media(tv, service, data = {}) {
+    try {
+      await this._hass.callService("media_player", service, { entity_id: tv.media_player, ...data });
+    } catch (e) {
+      this.querySelector("#note").textContent = t("Error: {error}", { error: e.message });
     }
   }
 
@@ -318,11 +355,30 @@ class ZenboardPanel extends HTMLElement {
             <pre>${esc(sendCommandYaml(tv.remote))}</pre>
             <p><button type="button" class="ghost" data-copy="${esc(sendCommandYaml(tv.remote))}">${t("Copy")}</button>
               <a href="https://github.com/maprolim/zen-board/blob/main/docs/remote.md" target="_blank" rel="noopener">${t("All keys and options")}</a></p>
+            <p class="muted">${t("Each key and app is also a button entity (button.press), and the TV has a media player entity.")}
+              <a href="https://github.com/maprolim/zen-board/blob/main/docs/remote.md#buttons" target="_blank" rel="noopener">${t("Buttons and media player")}</a></p>
             <label class="check"><input type="checkbox" class="show-cmds"> ${t("Show commands")}</label>
           </details>
         </div>
+        <div role="tabpanel" data-panel="media" ${tab === "media" ? "" : "hidden"}>${this._mediaTab(tv)}</div>
         <div role="tabpanel" data-panel="calls" ${tab === "calls" ? "" : "hidden"}>${this._callsTab(tv)}</div>
       </div></div>`;
+  }
+
+  _mediaTab(tv) {
+    if (!tv.media_player) return `<p class="muted">${t("The media player appears after Home Assistant restarts.")}</p>`;
+    const b = (m, cls = "") => `<button type="button" class="ghost ${cls}" data-mp="${m.id}" title="${t(m.label)}" aria-label="${t(m.label)}"><ha-icon icon="mdi:${m.icon}"></ha-icon></button>`;
+    const [prev, play, next, mute, down, up, stop] = MEDIA;
+    return `<div class="media">
+      <div class="art"><ha-icon icon="mdi:music-note"></ha-icon></div>
+      <div class="muted mp-state"></div>
+      <div class="mrow">${b(prev)}${b(play, "big")}${b(next)}</div>
+      <div class="mrow">${b(mute)}${b(down)}${b(up)}</div>
+      <div class="mrow">${b(stop)}
+        <button type="button" class="ghost" data-sources title="${t("Source")}" aria-label="${t("Source")}"><ha-icon icon="mdi:import"></ha-icon></button>
+        <button type="button" class="ghost" data-btn="power" title="${t("Turn the TV on")} / ${t("Turn the TV off")}"><ha-icon icon="mdi:power"></ha-icon></button></div>
+      <div class="menu" hidden></div>
+    </div>`;
   }
 
   _callsTab(tv) {

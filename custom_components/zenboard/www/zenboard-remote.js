@@ -36,10 +36,23 @@ export const APPS = [
   { id: "apps", short: "…", label: "TV apps" },
 ];
 
+/** The Media Control tab's buttons, in the order drawn (rows of three): id, the `media_player` service, extra service data, label
+ * (a UI text) and the mdi icon. Same keys as the Remote tab, as the entity's services, so it is what Assist and automations get. */
+export const MEDIA = [
+  { id: "prev", service: "media_previous_track", label: "Previous channel", icon: "skip-previous" },
+  { id: "play", service: "media_play_pause", label: "Play / pause", icon: "play-pause" },
+  { id: "next", service: "media_next_track", label: "Next channel", icon: "skip-next" },
+  { id: "mute", service: "volume_mute", data: { is_volume_muted: true }, label: "Mute", icon: "volume-high" },
+  { id: "vol_down", service: "volume_down", label: "Volume down", icon: "volume-minus" },
+  { id: "vol_up", service: "volume_up", label: "Volume up", icon: "volume-plus" },
+  { id: "stop", service: "media_stop", label: "Stop", icon: "stop" },
+];
+
 /** The tabs of a TV block (labels are UI texts, translated by the panel). */
 export const TABS = [
   { id: "settings", label: "Settings" },
   { id: "remote", label: "Remote" },
+  { id: "media", label: "Media Control" },
   { id: "calls", label: "Dashboard Calls" },
 ];
 

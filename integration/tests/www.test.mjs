@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { cannotCopy, checkView, copyIntoTv, describe, lostViews, restoreViews, TV_VIEW } from "../../custom_components/zenboard/www/zenboard-check.js";
-import { BUTTONS, sendCommandYaml, TABS } from "../../custom_components/zenboard/www/zenboard-remote.js";
+import { BUTTONS, MEDIA, sendCommandYaml, TABS } from "../../custom_components/zenboard/www/zenboard-remote.js";
 import PT_BR from "../../custom_components/zenboard/www/i18n/pt-BR.js";
 
 const sections = [{ type: "grid", cards: [{ type: "tile", entity: "light.x" }] }];
@@ -75,8 +75,9 @@ for (const f of ["zenboard-check.js", "zenboard-i18n.js", "zenboard-panel.js", "
 // TV block: the remote sends Samsung keys through the integration (`zenboard/key`, which only takes KEY_*).
 for (const b of BUTTONS) assert.match(b.key, /^KEY_[A-Z0-9_]+$/, b.id);
 for (const b of BUTTONS) assert.ok(b.label in PT_BR, `no pt-BR for button "${b.label}"`);
+for (const m of MEDIA) assert.ok(m.label in PT_BR, `no pt-BR for media "${m.label}"`);
 for (const tab of TABS) assert.ok(tab.label in PT_BR, `no pt-BR for tab "${tab.label}"`);
-assert.deepEqual(TABS.map((x) => x.id), ["settings", "remote", "calls"]);
+assert.deepEqual(TABS.map((x) => x.id), ["settings", "remote", "media", "calls"]);
 for (const k of ["Turn the TV on to use the remote.", "Turn the TV on", "Turn the TV off"]) assert.ok(k in PT_BR, k);
 
 // "Use in automations": the YAML names the TV's remote entity; every footer text is translated.

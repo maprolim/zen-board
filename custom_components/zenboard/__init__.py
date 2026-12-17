@@ -112,6 +112,7 @@ class ZenBoard:
             "connected": self.connected(tv_id), "calls": tv.get("calls", []), "created": tv.get("created", []),
             "showing": (self.show.get(tv_id) or {}).get("name"), "power": self.power_entity(tv_id),
             "remote": er.async_get(self.hass).async_get_entity_id("remote", DOMAIN, f"{tv_id}_remote"),
+            "media_player": er.async_get(self.hass).async_get_entity_id("media_player", DOMAIN, f"{tv_id}_media_player"),
             "apps": {a: er.async_get(self.hass).async_get_entity_id("button", DOMAIN, f"{tv_id}_app_{a}") for a in APP_BUTTONS},
         }
 
