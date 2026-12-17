@@ -23,14 +23,16 @@ shows it live and you use it with the remote.
 2. **The TV remote inside Home Assistant.** Each linked TV gets a `remote` entity and a **Remote** tab in the Zen Board
    panel: volume, channels, D-pad, back, home, play/pause, guide and number keys. Any automation, script or dashboard can
    press the same keys with `remote.send_command`, and every key and app (Netflix, YouTube and others) is also a `button`
-   entity, so Assist can press it by voice ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it.
+   entity, so Assist can press it by voice ([docs/remote.md](docs/remote.md)). The TV on and off switch comes with it,
+   and so does a `media_player` (power, volume, mute, play and pause, channel up and down, the apps as sources), so Assist's
+   built-in phrases work: "turn off the TV", "volume up", "pause".
 
-The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with three tabs:
+The **Zen Board** tab in the Home Assistant sidebar has one block per TV, with four tabs:
 
-| Settings | Remote | Dashboard Calls |
-|---|---|---|
-| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Dashboard Calls tab: what the TV shows when something happens](docs/img/panel-calls.png) |
-| Link the TV, set its screen, open the editor; the result of each save stays visible while you scroll | Press the TV's keys and open its apps from Home Assistant | Show a dashboard on the TV when the doorbell rings, the mailbox opens or an automation calls it |
+| Settings | Remote | Media Control | Dashboard Calls |
+|---|---|---|---|
+| ![The Settings tab: link a TV and open its dashboard editor](docs/img/link-tab.png) | ![The Remote tab: the TV remote keys](docs/img/panel-remote.png) | ![The Media Control tab: the TV's media player](docs/img/panel-media.png) | ![The Dashboard Calls tab: what the TV shows when something happens](docs/img/panel-calls.png) |
+| Link the TV, set its screen, open the editor. Renaming the TV renames its device, and the tab offers to rename its entity IDs too | Press the TV's keys and open its apps from Home Assistant | The TV's `media_player` as a control: channel, play and pause, volume, source and power | Show a dashboard on the TV when the doorbell rings, the mailbox opens or an automation calls it |
 
 **Design** opens the TV's dashboard in Home Assistant's own editor, inside a frame of the TV's screen:
 
@@ -72,7 +74,7 @@ Only for some features:
   switched on in the TV ([docs/tv-power.md](docs/tv-power.md)). The TV is also asked to allow Home Assistant's remote
   the first time ("Allow?").
 - [ ] **Doorbell**: a `binary_sensor`, `input_boolean` or `event` entity for the bell, and a dashboard with your cameras
-  ([docs/doorbell.md](docs/doorbell.md)).
+  ([docs/dashboard-calls.md](docs/dashboard-calls.md)).
 - [ ] **Smooth camera video**: the Frigate add-on and its Home Assistant integration, with go2rtc streams
   ([docs/camera-video.md](docs/camera-video.md)). Without Frigate the cameras still work, as slower MJPEG.
 
